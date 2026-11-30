@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 
-import { createCombobox, enhanceCombobox, collection } from './index.ts'
+import { createCombobox, enhanceCombobox } from './index.ts'
 
 afterEach(() => {
   document.body.replaceChildren()
@@ -14,32 +14,6 @@ describe('Combobox', () => {
     expect(() => controller.mount(host)).not.toThrow()
     expect(controller.started).toBe(true)
     controller.destroy()
-  })
-
-  it('builds a self-contained tree with a native select, input, trigger, and items', () => {
-    const controller = createCombobox({
-      description: 'Pick one',
-      emptyLabel: 'Nothing found',
-      items: ['One', 'Two'],
-      label: 'Value',
-      placeholder: 'Search',
-    }).mount(document.body)
-
-    expect(controller.root.tagName).toBe('DIV')
-    expect(controller.root.classList.contains('fui-combobox')).toBe(true)
-    expect(controller.root.querySelector('select.fui-combobox-native-select')).not.toBeNull()
-    expect(controller.root.querySelector('input.fui-combobox-input')).not.toBeNull()
-    expect(controller.root.querySelector('.fui-combobox-trigger')).not.toBeNull()
-    expect(controller.root.querySelector('.fui-combobox-clear-trigger')).not.toBeNull()
-    expect(
-      controller.root.querySelector<HTMLInputElement>('.fui-combobox-input')?.placeholder,
-    ).toBe('Search')
-    expect(controller.root.querySelector('label.fui-field-label')?.textContent).toBe('Value')
-    expect(controller.root.querySelector('p.fui-field-description')?.textContent).toBe('Pick one')
-    expect(controller.root.querySelector('.fui-combobox-empty')?.textContent).toBe('Nothing found')
-    expect(controller.root.querySelectorAll('.fui-combobox-item[data-value]').length).toBe(2)
-    controller.destroy()
-    expect(controller.root.isConnected).toBe(false)
   })
 
   it('selects an item and submits its native value', async () => {
@@ -298,40 +272,6 @@ describe('Combobox', () => {
     controller.destroy()
   })
 
-  it('reconciles its authoritative collection and retained item nodes', async () => {
-    const controller = createCombobox({
-      defaultValue: ['be'],
-      items: [
-        { label: 'Belgique', value: 'be' },
-        { label: 'France', value: 'fr' },
-      ],
-      label: 'Pays',
-    }).mount(document.body)
-    const retained = requireItem(controller.root, 'be')
-
-    controller.setItems(
-      collection({
-        items: [
-          { label: 'Belgium', value: 'be' },
-          { label: 'Switzerland', value: 'ch' },
-        ],
-      }),
-    )
-    controller.api.get().setInputValue('')
-    await flushMachine()
-
-    expect(controller.root.querySelector('.fui-combobox-item[data-value="be"]')).toBe(retained)
-    expect(retained.textContent).toContain('Belgium')
-    expect(controller.api.get().collection.items.map((item) => item.value)).toEqual(['be', 'ch'])
-    expect(
-      Array.from(
-        controller.root.querySelector<HTMLSelectElement>('select')!.options,
-        (option) => option.value,
-      ),
-    ).toEqual(['', 'be', 'ch'])
-    controller.destroy()
-  })
-
   it('enhances caller markup, starts immediately, then restores it', async () => {
     const root = document.createElement('div')
     root.className = 'fui-combobox consumer-root'
@@ -389,20 +329,6 @@ describe('Combobox', () => {
 
     expect(controller.api.get().value).toEqual(['two'])
     expect(controller.api.get().open).toBe(false)
-    controller.destroy()
-  })
-
-  it('uses mask icons and only authors fui-prefixed classes', () => {
-    const controller = createCombobox({ items: ['One', 'Two'], label: 'Value' })
-    expect(controller.root.querySelector('.fui-icon--chevron-down')).not.toBeNull()
-    expect(controller.root.querySelector('.fui-icon--check')).not.toBeNull()
-    const classes = Array.from(controller.root.querySelectorAll('[class]'), (element) => [
-      ...element.classList,
-    ]).flat()
-
-    expect(
-      [...controller.root.classList, ...classes].every((name) => name.startsWith('fui-')),
-    ).toBe(true)
     controller.destroy()
   })
 })

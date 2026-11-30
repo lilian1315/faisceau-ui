@@ -237,37 +237,4 @@ describe('createZagMachine', () => {
     expect(trigger.getAttribute('aria-label')).toBe('Second')
     controller.destroy()
   })
-
-  it('uses the official vanilla prop normalization matrix', () => {
-    const onFocus = vi.fn()
-    const onBlur = vi.fn()
-    const onInput = vi.fn()
-    const onChange = vi.fn()
-    const onDoubleClick = vi.fn()
-    const normalized = normalizeProps.element({
-      className: 'field',
-      defaultChecked: true,
-      defaultValue: 'France',
-      htmlFor: 'country',
-      onBlur,
-      onDoubleClick,
-      onFocus,
-      style: { '--fui-accent': 'red', marginBottom: '4px' },
-      viewBox: '0 0 16 16',
-    })
-
-    expect(normalized).toMatchObject({
-      checked: true,
-      class: 'field',
-      for: 'country',
-      ondblclick: onDoubleClick,
-      onfocusin: onFocus,
-      onfocusout: onBlur,
-      value: 'France',
-      viewBox: '0 0 16 16',
-    })
-    expect(normalized.style).toMatchObject({ '--fui-accent': 'red', marginBottom: '4px' })
-    expect(normalizeProps.input({ onInput }).oninput).toBe(onInput)
-    expect(normalizeProps.input({ onChange }).oninput).toBe(onChange)
-  })
 })

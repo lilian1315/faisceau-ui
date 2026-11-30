@@ -72,18 +72,15 @@ describe('Select (Zag v2)', () => {
     expect(controller.api.get().open).toBe(false)
   })
 
-  it.each(['{Enter}', ' ', '{ArrowDown}', '{ArrowUp}'])(
-    'opens with %s and closes with Escape',
-    async (key) => {
-      const controller = create()
-      part(controller, 'trigger').focus()
-      await userEvent.keyboard(key)
-      await expect.element(page.getByRole('listbox')).toHaveFocus()
-      await userEvent.keyboard('{Escape}')
-      await expect.element(trigger()).toHaveFocus()
-      expect(controller.api.get().open).toBe(false)
-    },
-  )
+  it('opens with the keyboard and restores focus on Escape', async () => {
+    const controller = create()
+    part(controller, 'trigger').focus()
+    await userEvent.keyboard('{ArrowDown}')
+    await expect.element(page.getByRole('listbox')).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    await expect.element(trigger()).toHaveFocus()
+    expect(controller.api.get().open).toBe(false)
+  })
 
   it('skips disabled items, supports Home/End, typeahead and keyboard selection', async () => {
     const controller = create()

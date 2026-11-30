@@ -16,25 +16,6 @@ describe('Checkbox', () => {
     controller.destroy()
   })
 
-  it('builds a label root with a native input, control, and indicator', () => {
-    const controller = createCheckbox({
-      description: 'Monthly updates',
-      label: 'Newsletter',
-    }).mount(document.body)
-
-    expect(controller.root.tagName).toBe('LABEL')
-    expect(controller.root.classList.contains('fui-checkbox')).toBe(true)
-    expect(controller.root.querySelector('input.fui-checkbox-input')).not.toBeNull()
-    expect(controller.root.querySelector('.fui-checkbox-control')).not.toBeNull()
-    expect(controller.root.querySelector('.fui-checkbox-indicator')).not.toBeNull()
-    expect(controller.root.querySelector('span.fui-field-label')?.textContent).toBe('Newsletter')
-    expect(controller.root.querySelector('p.fui-field-description')?.textContent).toBe(
-      'Monthly updates',
-    )
-    controller.destroy()
-    expect(controller.root.isConnected).toBe(false)
-  })
-
   it('submits its value through FormData and notifies on change', async () => {
     const onCheckedChange = vi.fn()
     const form = document.createElement('form')

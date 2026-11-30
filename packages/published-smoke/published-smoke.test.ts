@@ -98,23 +98,9 @@ describe('published package contract', () => {
       }
     }
   })
-  it('ships Select through root and subpath exports with standalone styling', async () => {
-    expect(createSelectFromSubpath).toBe(createSelect)
-    expect(typeof enhanceSelectFromSubpath).toBe('function')
-    const controller = createSelect({ items, label: 'Country' }).mount(document.body)
-    try {
-      const trigger = controller.root.querySelector<HTMLButtonElement>('.fui-select-trigger')!
-      expect(getComputedStyle(trigger).display).toBe('flex')
-      trigger.click()
-      await flushMachine()
-      controller.root.querySelector<HTMLElement>('.fui-select-item[data-value="be"]')!.click()
-      await flushMachine()
-      expect(controller.api.get().value).toEqual(['be'])
-    } finally {
-      controller.destroy()
-    }
-  })
+
   it('resolves every public entry and runs a styled Select interaction in Chrome', async () => {
+    expect(createSelectFromSubpath).toBe(createSelect)
     const combobox = createComboboxFromSubpath({ items, label: 'Pays' })
     expect(combobox.root).toBeInstanceOf(HTMLElement)
     combobox.destroy()
