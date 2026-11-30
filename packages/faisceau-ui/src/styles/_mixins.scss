@@ -7,6 +7,17 @@
   outline-offset: var(--fui-focus-ring-offset);
 }
 
+@mixin fui-inset-focus-ring {
+  &:focus-visible {
+    outline: var(--fui-focus-ring-width) solid var(--fui-color-ring);
+    outline-offset: calc(-1 * (var(--fui-focus-ring-width) + var(--fui-space-0-5)));
+
+    @media (forced-colors: active) {
+      outline-color: Highlight;
+    }
+  }
+}
+
 @mixin fui-visually-hidden {
   position: absolute;
   inline-size: 1px;
@@ -200,4 +211,42 @@
     font-size: var(--fui-font-size-caption);
     font-weight: var(--fui-font-weight-medium);
   }
+}
+
+// Select and Combobox share dimensions while retaining their own anatomy.
+@mixin fui-choice-root {
+  display: grid;
+  gap: var(--fui-space-2);
+  inline-size: 100%;
+  max-inline-size: var(--fui-control-max-inline-size);
+  color: var(--fui-color-foreground);
+  font: inherit;
+  font-size: var(--fui-font-size-control);
+  line-height: calc(var(--fui-font-size-control) * var(--fui-line-height-control));
+}
+
+@mixin fui-choice-popup-size {
+  inline-size: var(--fui-control-width, var(--reference-width));
+  min-inline-size: 0;
+  max-inline-size: none;
+}
+
+@mixin fui-choice-list-size {
+  margin: 0;
+  padding: var(--fui-space-1);
+}
+
+@mixin fui-choice-item-size {
+  grid-template-columns: minmax(0, 1fr) var(--fui-icon-size);
+  min-inline-size: 0;
+  min-block-size: var(--fui-listbox-item-min-height);
+  padding: var(--fui-space-1) var(--fui-space-2);
+  column-gap: var(--fui-space-3);
+  row-gap: var(--fui-space-0-5);
+}
+
+@mixin fui-choice-description-size {
+  margin: 0;
+  font-size: var(--fui-font-size-caption);
+  line-height: var(--fui-line-height-copy);
 }

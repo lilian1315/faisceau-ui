@@ -7,6 +7,7 @@ import { captureAttributes, captureChildNodes, getLookupRoot, insertAfter } from
 import { createId } from '../shared/id.ts'
 import { getItemId, type FuiItem } from '../shared/items.ts'
 import { requireFuiClass } from '../shared/parts.ts'
+import { trackPopupWidth } from '../shared/popup-width.ts'
 import { buildItem, createMarkup } from './markup.ts'
 import { collectionItems, toCollection, type FuiCollection } from '../shared/collection.ts'
 import { createValueSelection } from '../shared/value-selection.ts'
@@ -154,6 +155,10 @@ function setup(
     () => ({
       ...behavior,
       ...selection.props(),
+      positioning: {
+        getAnchorElement: () => control,
+        ...behavior.positioning,
+      },
       alignItemWithTrigger: shouldAlign(),
       id,
       collection: collection.get(),
@@ -232,6 +237,7 @@ function setup(
   let started = false
   let destroyed = false
   let stopReset = () => {}
+  let stopWidth = () => {}
   return {
     root,
     api: zag.api,
@@ -255,6 +261,7 @@ function setup(
     start() {
       assertAlive()
       if (!started) {
+        stopWidth = trackPopupWidth(control, positioner)
         zag.start()
         stopReset = trackCollectionReset(nativeState)
         started = true
@@ -270,6 +277,7 @@ function setup(
       stopRows()
       stopNativeEvents()
       stopReset()
+      stopWidth()
       zag.destroy()
       if (restore) {
         restore()

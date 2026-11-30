@@ -1,14 +1,7 @@
 @use './mixins' as *;
 
 .fui-select {
-  display: grid;
-  gap: 8px;
-  inline-size: 100%;
-  max-inline-size: 320px;
-  color: var(--fui-color-foreground);
-  font: inherit;
-  font-size: var(--fui-font-size-control);
-  line-height: var(--fui-line-height-control);
+  @include fui-choice-root;
 
   &,
   * {
@@ -24,9 +17,8 @@
 }
 .fui-select-description,
 .fui-select-item-description {
-  margin: 0;
+  @include fui-choice-description-size;
   color: var(--fui-color-muted-foreground);
-  font-size: var(--fui-font-size-caption);
   text-wrap: pretty;
 }
 
@@ -106,6 +98,7 @@
   color: var(--fui-color-muted-foreground);
 }
 .fui-select-clear-trigger {
+  @include fui-inset-focus-ring;
   flex: none;
   justify-content: center;
   inline-size: var(--fui-control-height);
@@ -130,9 +123,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  inline-size: var(--reference-width, 320px);
-  min-inline-size: 192px;
-  max-inline-size: calc(100vw - 16px);
+  @include fui-choice-popup-size;
   max-height: min(var(--available-height), var(--fui-listbox-max-block-size));
   border: 0;
   border-radius: var(--fui-radius-md);
@@ -146,18 +137,14 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  margin: 0;
-  padding: 4px;
+  @include fui-choice-list-size;
   list-style: none;
   outline: none;
 }
 .fui-select-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 16px;
+  @include fui-choice-item-size;
   align-items: center;
-  column-gap: 12px;
-  min-block-size: 44px;
-  padding: 10px 8px;
   border-radius: var(--fui-radius-sm);
   cursor: pointer;
   user-select: none;
@@ -182,6 +169,12 @@
   grid-column: 1;
 }
 
+@media (max-width: 639px) {
+  .fui-select-trigger {
+    font-size: var(--fui-font-size-input-mobile);
+  }
+}
+
 @media (hover: hover) {
   .fui-select-trigger:not(:disabled):not([data-readonly]):hover,
   .fui-select-clear-trigger:not(:disabled):hover {
@@ -197,6 +190,10 @@
   }
 }
 @media (any-pointer: coarse) {
+  .fui-select-item {
+    min-block-size: var(--fui-control-height-coarse);
+  }
+
   .fui-select-control {
     min-block-size: var(--fui-control-height-coarse);
   }

@@ -1,6 +1,7 @@
 import '../styles/base.scss'
 import '../styles/listbox.scss'
 import '../styles/combobox.scss'
+import { trackPopupWidth } from '../shared/popup-width.ts'
 import { createElement as h } from '@lilian1315/create-element'
 import * as combobox from '@zag-js/combobox'
 import { markAsInternalChangeEvent, trackFieldsetDisabled } from '@zag-js/dom-query'
@@ -231,12 +232,6 @@ function factory(
         onInputValueChange?.(details)
       },
       openOnClick: behavior.openOnClick ?? true,
-      positioning: {
-        gutter: 6,
-        placement: 'bottom-start',
-        sameWidth: true,
-        ...behavior.positioning,
-      },
       ...(value !== undefined ? { value } : { defaultValue: initialValue }),
       ...valueSelection.props(),
     }),
@@ -258,7 +253,7 @@ function factory(
   zag.bind(control, (api) => api.getControlProps())
   zag.bind(input, (api) => api.getInputProps())
   zag.bind(trigger, (api) => api.getTriggerProps())
-  zag.bind(clearTrigger, (api) => api.getClearTriggerProps())
+  zag.bind(clearTrigger, (api) => ({ ...api.getClearTriggerProps(), tabIndex: 0 }))
   zag.bind(positioner, (api) => api.getPositionerProps())
   zag.bind(content, (api) => api.getContentProps())
   zag.bind(list, (api) => api.getListProps())
@@ -345,6 +340,7 @@ function factory(
     onValueRemoved: notifyNativeChange,
   })
   let stopReset = () => {}
+  let stopWidth = () => {}
   let stopFieldset = () => {}
 
   const controller: ComboboxController = {
@@ -369,6 +365,7 @@ function factory(
     start() {
       if (destroyed) return throwDestroyed()
       if (!started) {
+        stopWidth = trackPopupWidth(control, positioner)
         zag.start()
         // Mirrors the select machine entry: the native selection is rewritten from
         // the machine value, and the label takes ownership of the native control.
@@ -394,6 +391,7 @@ function factory(
       stopSelectedTags()
       stopNativeEvents()
       stopReset()
+      stopWidth()
       stopFieldset()
       zag.destroy()
 
