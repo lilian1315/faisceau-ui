@@ -13,11 +13,11 @@
     "faisceau-ui": "workspace:*"
   },
   "devDependencies": {
-    "@storybook/addon-a11y": "10.6.0",
-    "@storybook/addon-docs": "10.6.0",
-    "@storybook/html-vite": "10.6.0",
+    "@storybook/addon-a11y": "catalog:",
+    "@storybook/addon-docs": "catalog:",
+    "@storybook/html-vite": "catalog:",
     "@types/node": "catalog:",
     "sass-embedded": "catalog:",
-    "storybook": "10.6.0"
+    "storybook": "catalog:"
   }
 }
