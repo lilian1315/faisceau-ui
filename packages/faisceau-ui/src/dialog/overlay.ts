@@ -1,5 +1,5 @@
 import { createElement as h } from '@lilian1315/create-element'
-import { createZagMachine } from 'faisceau-zag'
+import { createZagMachine } from '../core'
 import * as dialog from '@zag-js/dialog'
 
 import {

@@ -60,3 +60,14 @@ export type {
   ToastPlacement,
   ToastStore,
 } from './toast/index.ts'
+
+export {
+  createZagMachine,
+  normalizeProps,
+  type MaybeGetter,
+  type ZagConnected,
+  type ZagDomProps,
+  type ZagMachineController,
+  type ZagMachineProps,
+  type ZagPropsGetter,
+} from './core/index.ts'

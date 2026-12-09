@@ -4,7 +4,7 @@ import { groupRows } from './item-groups.ts'
 import { createKeyedReconciler } from './keyed-reconciler.ts'
 import { collectionEntries, type FuiCollection } from './collection.ts'
 import type { Api } from '@zag-js/combobox'
-import type { ZagDomProps } from 'faisceau-zag'
+import type { ZagDomProps } from '../core'
 
 type CollectionApi = Pick<
   Api,

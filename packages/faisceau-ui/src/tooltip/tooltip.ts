@@ -1,7 +1,7 @@
 import '../styles/base.scss'
 import '../styles/tooltip.scss'
 import { createElement as h } from '@lilian1315/create-element'
-import { createZagMachine } from 'faisceau-zag'
+import { createZagMachine } from '../core'
 import * as tooltip from '@zag-js/tooltip'
 
 import { addFuiClasses, captureAttributes, createId, getLookupRoot } from '../shared/index.js'

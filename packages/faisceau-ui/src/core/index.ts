@@ -83,7 +83,7 @@ export function createZagMachine<TSchema extends MachineSchema, TApi>(
   const apiSignal = signal(connect(service.service, normalizeProps))
   const api: ZagConnected<TApi> = apiSignal
   const bindings = new Set<() => void>()
-  const scope = `faisceau-zag-${++controllerId}`
+  const scope = `faisceau-ui-core-${++controllerId}`
 
   let bindingId = 0
   let state: 'idle' | 'started' | 'destroyed' = 'idle'

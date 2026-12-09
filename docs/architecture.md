@@ -15,11 +15,11 @@ until real application usage provides evidence for a smaller stable FUI API.
 
 ## Package boundaries
 
-### `faisceau-zag`
+### Core bridge (`src/core`)
 
-The adapter uses the package name `faisceau-zag` on npm.
+The adapter lives inside `faisceau-ui` and is published as the `faisceau-ui/core` subpath.
 
-The framework adapter owns the seam between Zag, Faisceau, and DOM props:
+The adapter owns the seam between Zag, Faisceau, and DOM props:
 
 1. `VanillaMachine` runs a Zag machine.
 2. `connect(service, normalizeProps)` produces the public connected API.
@@ -47,8 +47,6 @@ implicitly loads its CSS.
 ### Private packages
 
 - `storybook` documents constructed and enhanced variants in TSX and runs the accessibility addon.
-- `published-smoke` imports the built ESM and declaration surfaces, checks CSS inclusion, and runs
-  one real Chrome interaction through the public package exports.
 
 ## Component lifecycle and DOM ownership
 
@@ -194,18 +192,14 @@ same invariant; component files retain only their Zag-specific mapping.
 
 Runtime component tests execute in a real Chromium browser through Vitest Browser and Playwright.
 Adapter conformance tests cover controlled props, delayed effects, cleanup, and collection typing.
-Type tests live in `*.test-d.ts` and are enabled in package configuration.
-
-Source tests do not prove the package is publishable. Any public entry change must also update and
-pass `published-smoke`, which imports the generated ESM/declaration subpaths as a consumer would.
-Package builds separately run Publint against the npm manifest.
+Type tests live in `*.test-d.ts` and are enabled in package configuration. Package builds run Publint
+against the npm manifest.
 
 ## Publication model
 
 Each public library has a single manifest. `package.json` describes the built ESM package published
 to npm; the compiled CSS ships inside the npm `dist/` and is auto-imported from the built JS.
 
-The GitHub Actions workflow publishes one package at a time. A tag named `faisceau-ui@<version>` or
-`faisceau-zag@<version>` selects the package; a manual run requires the same choice explicitly. The
+The GitHub Actions workflow publishes on the `faisceau-ui@<version>` tag. The
 workflow rejects mismatched tag and npm-manifest versions, runs the complete `ready`
 gate, then publishes to npm with OIDC.

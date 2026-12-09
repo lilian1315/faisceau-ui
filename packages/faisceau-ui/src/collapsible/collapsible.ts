@@ -2,7 +2,7 @@ import '../styles/base.scss'
 import '../styles/collapsible.scss'
 import { createElement as h } from '@lilian1315/create-element'
 import * as collapsible from '@zag-js/collapsible'
-import { createZagMachine } from 'faisceau-zag'
+import { createZagMachine } from '../core'
 
 import { captureAttributes, createId, getLookupRoot, requireFuiClass } from '../shared/index.ts'
 import type {

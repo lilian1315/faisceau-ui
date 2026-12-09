@@ -1,7 +1,7 @@
 import { computed, signal, type Reactive } from 'faisceau'
 import { collectionItems, type FuiCollection } from './collection.ts'
 import { getItemId, type FuiItem } from './items.ts'
-import type { ZagDomProps } from 'faisceau-zag'
+import type { ZagDomProps } from '../core'
 import { selectionText } from './selection-labels.ts'
 
 interface ChangeDetails {
