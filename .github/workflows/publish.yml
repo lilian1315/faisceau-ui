@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'faisceau-ui@*.*.*'
+      - 'faisceau-zag@*.*.*'
   workflow_dispatch:
     inputs:
       package:
@@ -12,6 +13,7 @@ on:
         type: choice
         options:
           - faisceau-ui
+          - faisceau-zag
 
 jobs:
   publish:
@@ -42,7 +44,7 @@ jobs:
           fi
 
           case "$package" in
-            faisceau-ui) directory="packages/$package" ;;
+            faisceau-ui | faisceau-zag) directory="packages/$package" ;;
             *) echo "error: unknown package '$package'" >&2; exit 1 ;;
           esac
 

@@ -1,5 +1,8 @@
 import { playwright } from 'vite-plus/test/browser-playwright'
 import { defineConfig } from 'vite-plus'
+import { fileURLToPath } from 'node:url'
+
+const adapterSource = fileURLToPath(new URL('../faisceau-zag/src/index.ts', import.meta.url))
 
 export default defineConfig({
   pack: {
@@ -11,7 +14,6 @@ export default defineConfig({
     dts: { tsconfig: 'tsconfig.build.json' },
     entry: [
       'src/index.ts',
-      'src/core/index.ts',
       'src/checkbox/index.ts',
       'src/collapsible/index.ts',
       'src/combobox/index.ts',
@@ -27,6 +29,7 @@ export default defineConfig({
     publint: true,
   },
   test: {
+    alias: [{ find: /^faisceau-zag$/, replacement: adapterSource }],
     browser: {
       enabled: true,
       headless: true,

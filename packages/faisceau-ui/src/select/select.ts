@@ -4,7 +4,7 @@ import '../styles/select.scss'
 import * as select from '@zag-js/select'
 import { effect, signal } from 'faisceau'
 import { createElement as h } from '@lilian1315/create-element'
-import { createZagMachine } from '../core/index.ts'
+import { createZagMachine } from 'faisceau-zag'
 import { captureAttributes, getLookupRoot } from '../shared/dom.ts'
 import { createId } from '../shared/id.ts'
 import type {

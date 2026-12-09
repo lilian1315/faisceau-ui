@@ -287,9 +287,6 @@ importers:
       '@zag-js/combobox':
         specifier: 'catalog:'
         version: 2.0.0-next.4
-      '@zag-js/core':
-        specifier: 'catalog:'
-        version: 2.0.0-next.4
       '@zag-js/dialog':
         specifier: 'catalog:'
         version: 2.0.0-next.4
@@ -308,12 +305,12 @@ importers:
       '@zag-js/tooltip':
         specifier: 'catalog:'
         version: 2.0.0-next.4
-      '@zag-js/vanilla':
-        specifier: 'catalog:'
-        version: 2.0.0-next.4
       faisceau:
         specifier: 'catalog:'
         version: 0.4.2
+      faisceau-zag:
+        specifier: workspace:*
+        version: link:../faisceau-zag
     devDependencies:
       '@vitest/browser-playwright':
         specifier: 'catalog:'
@@ -327,6 +324,43 @@ importers:
       sass-embedded:
         specifier: 'catalog:'
         version: 1.108.2
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.1(@types/node@24.19.4)(@vitest/browser-playwright@5.1.1)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(sass-embedded@1.108.2)(sass@1.108.2)(typescript@7.0.2)(yaml@2.9.1))
+
+  packages/faisceau-zag:
+    dependencies:
+      '@zag-js/core':
+        specifier: 'catalog:'
+        version: 2.0.0-next.4
+    devDependencies:
+      '@vitest/browser-playwright':
+        specifier: 'catalog:'
+        version: 5.1.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(publint@0.3.25)(sass-embedded@1.108.2)(sass@1.108.2)(typescript@7.0.2)(yaml@2.9.1))(playwright@1.65.1)(vitest@5.1.1)
+      '@zag-js/checkbox':
+        specifier: 'catalog:'
+        version: 2.0.0-next.4
+      '@zag-js/combobox':
+        specifier: 'catalog:'
+        version: 2.0.0-next.4
+      '@zag-js/tooltip':
+        specifier: 'catalog:'
+        version: 2.0.0-next.4
+      '@zag-js/vanilla':
+        specifier: 'catalog:'
+        version: 2.0.0-next.4
+      faisceau:
+        specifier: 'catalog:'
+        version: 0.4.2
+      playwright:
+        specifier: 'catalog:'
+        version: 1.65.1
+      publint:
+        specifier: 'catalog:'
+        version: 0.3.25
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

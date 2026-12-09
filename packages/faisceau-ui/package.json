@@ -22,7 +22,6 @@
     "./checkbox": "./dist/checkbox/index.js",
     "./collapsible": "./dist/collapsible/index.js",
     "./combobox": "./dist/combobox/index.js",
-    "./core": "./dist/core/index.js",
     "./dialog": "./dist/dialog/index.js",
     "./drawer": "./dist/drawer/index.js",
     "./select": "./dist/select/index.js",
@@ -45,15 +44,14 @@
     "@zag-js/checkbox": "catalog:",
     "@zag-js/collapsible": "catalog:",
     "@zag-js/combobox": "catalog:",
-    "@zag-js/core": "catalog:",
     "@zag-js/dialog": "catalog:",
     "@zag-js/dom-query": "catalog:",
     "@zag-js/drawer": "catalog:",
     "@zag-js/select": "catalog:",
     "@zag-js/toast": "catalog:",
     "@zag-js/tooltip": "catalog:",
-    "@zag-js/vanilla": "catalog:",
-    "faisceau": "catalog:"
+    "faisceau": "catalog:",
+    "faisceau-zag": "workspace:*"
   },
   "devDependencies": {
     "@vitest/browser-playwright": "catalog:",

@@ -15,11 +15,11 @@ until real application usage provides evidence for a smaller stable FUI API.
 
 ## Package boundaries
 
-### Core bridge (`src/core`)
+### `faisceau-zag`
 
-The adapter lives inside `faisceau-ui` and is published as the `faisceau-ui/core` subpath.
+The adapter uses the package name `faisceau-zag` on npm.
 
-The adapter owns the seam between Zag, Faisceau, and DOM props:
+The framework adapter owns the seam between Zag, Faisceau, and DOM props:
 
 1. `VanillaMachine` runs a Zag machine.
 2. `connect(service, normalizeProps)` produces the public connected API.
@@ -192,14 +192,17 @@ same invariant; component files retain only their Zag-specific mapping.
 
 Runtime component tests execute in a real Chromium browser through Vitest Browser and Playwright.
 Adapter conformance tests cover controlled props, delayed effects, cleanup, and collection typing.
-Type tests live in `*.test-d.ts` and are enabled in package configuration. Package builds run Publint
-against the npm manifest.
+Type tests live in `*.test-d.ts` and are enabled in package configuration.
+
+Type tests live in `*.test-d.ts` and are enabled in package configuration. Package builds run
+Publint against the npm manifest.
 
 ## Publication model
 
 Each public library has a single manifest. `package.json` describes the built ESM package published
 to npm; the compiled CSS ships inside the npm `dist/` and is auto-imported from the built JS.
 
-The GitHub Actions workflow publishes on the `faisceau-ui@<version>` tag. The
+The GitHub Actions workflow publishes one package at a time. A tag named `faisceau-ui@<version>` or
+`faisceau-zag@<version>` selects the package; a manual run requires the same choice explicitly. The
 workflow rejects mismatched tag and npm-manifest versions, runs the complete `ready`
 gate, then publishes to npm with OIDC.

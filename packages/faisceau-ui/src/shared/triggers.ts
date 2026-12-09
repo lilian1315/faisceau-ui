@@ -1,4 +1,4 @@
-import type { ZagDomProps } from '../core'
+import type { ZagDomProps } from 'faisceau-zag'
 
 import { captureAttributes } from './dom.ts'
 import { createId } from './id.ts'

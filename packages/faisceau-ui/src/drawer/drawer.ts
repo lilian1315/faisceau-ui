@@ -1,7 +1,7 @@
 import '../styles/base.scss'
 import '../styles/drawer.scss'
 import { createElement as h } from '@lilian1315/create-element'
-import { createZagMachine } from '../core'
+import { createZagMachine } from 'faisceau-zag'
 import * as drawer from '@zag-js/drawer'
 import {
   addFuiClasses,

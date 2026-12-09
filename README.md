@@ -7,14 +7,13 @@ Toast. Chaque composant peut construire son propre DOM ou adopter un markup HTML
 
 ## Architecture
 
-Le monorepo publie une seule bibliothèque, `faisceau-ui` sur npm, organisée en deux couches :
+Le monorepo contient deux bibliothèques publiées sous un nom non scopé sur npm :
 
-- `faisceau-ui/core` : pont générique entre une machine
+- `faisceau-zag` : pont générique entre une machine
   Zag, les valeurs réactives Faisceau et des éléments DOM. Il gère le cycle de vie, les mises à
   jour et l'application réactive des props Zag.
-- les composants (markup, enhancement et styles), chacun exposé à la racine et depuis son propre
-  sous-chemin. Chaque composant utilise le pont précédent et une machine Zag dédiée lorsqu'elle
-  existe.
+- `faisceau-ui` sur npm : composants, markup et styles. Il
+  utilise le pont précédent et une machine Zag dédiée pour chaque composant lorsqu'elle existe.
 
 Le package privé `storybook` documente les variantes construites et enhancées.
 
@@ -44,13 +43,10 @@ Chaque composant est également disponible depuis son sous-chemin, par exemple
 Pour utiliser directement le pont de bas niveau :
 
 ```bash
-pnpm add faisceau-ui
+pnpm add faisceau-zag @zag-js/vanilla faisceau
 ```
 
-```ts
-import { createZagMachine } from 'faisceau-ui/core'
-```
-
+Le pont suit l'adapter Vanilla officiel et déclare ses runtimes en peer dependencies. Cette
 Le pont suit l'adapter Vanilla officiel. Cette
 version utilise Zag `2.0.0-next.4` et Faisceau 0.4.2. Le projet cible uniquement les navigateurs
 modernes ; le rendu serveur ne fait pas partie de son contrat.
@@ -515,5 +511,5 @@ vp run dev
 
 Les scripts `build` des bibliothèques utilisent `vp pack`, la commande Vite+ destinée aux packages
 publiables. Chaque build vérifie le manifeste npm avec Publint. Le workflow de publication accepte
-le tag `faisceau-ui@<version>` après avoir vérifié que `package.json`
+les tags `faisceau-ui@<version>` et `faisceau-zag@<version>` après avoir vérifié que `package.json`
 et le tag déclarent la même version.

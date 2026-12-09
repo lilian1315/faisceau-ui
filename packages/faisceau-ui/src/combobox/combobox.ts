@@ -6,7 +6,7 @@ import { createElement as h } from '@lilian1315/create-element'
 import * as combobox from '@zag-js/combobox'
 import { markAsInternalChangeEvent, trackFieldsetDisabled } from '@zag-js/dom-query'
 import { computed, batch, effect, signal, type Reactive } from 'faisceau'
-import { createZagMachine } from '../core'
+import { createZagMachine } from 'faisceau-zag'
 
 import type { ComboboxController, ComboboxProps, EnhanceComboboxProps } from './types.ts'
 import { createId, getLookupRoot, normalizeItems, type FuiItem } from '../shared/index.ts'

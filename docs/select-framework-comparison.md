@@ -18,7 +18,7 @@ Local files reviewed:
 - `packages/faisceau-ui/src/select/markup.ts`
 - `packages/faisceau-ui/src/select/types.ts`
 - `packages/faisceau-ui/src/shared/native-select.ts`
-- `packages/faisceau-ui/src/core/index.ts`
+- `packages/faisceau-zag/src/index.ts`
 
 ## Executive comparison
 
