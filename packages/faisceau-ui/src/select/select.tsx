@@ -143,6 +143,16 @@ export function enhanceSelect(root: HTMLElement, props: EnhanceSelectProps = {})
     generated.push(positioner)
   }
 
+  if (!trigger.closest('.fui-select-control')) {
+    const parent = trigger.parentNode!
+    const next = trigger.nextSibling
+    const control = (<div class="fui-select-control" />) as HTMLElement
+    parent.replaceChild(control, trigger)
+    control.append(trigger)
+    generated.push(control)
+    restore.push(() => parent.insertBefore(trigger, next))
+  }
+
   let clear = root.querySelector<HTMLButtonElement>('.fui-select-clear-trigger')
   if (clear) restore.push(captureAttributes(clear))
   if (props.clearable === true && !clear) {

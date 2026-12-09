@@ -25,7 +25,7 @@ export interface SelectProps extends Omit<
   items: MaybeSelectItems
   /** Trigger text when nothing is selected. @default 'Select an option' */
   placeholder?: string
-  /** Renders a clear button next to the value. @default false */
+  /** Renders a clear button inside the trigger. @default false */
   clearable?: boolean
   /** Text of the generated field label. Ignored when the markup already has one. */
   label?: string

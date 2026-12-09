@@ -16,7 +16,12 @@
   min-inline-size: 0;
 }
 
+.fui-select-control:has(.fui-select-clear-trigger:not([hidden])) .fui-select-trigger {
+  padding-inline-end: 48px;
+}
+
 .fui-select-trigger {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
@@ -25,6 +30,7 @@
   min-inline-size: 0;
   block-size: var(--fui-control-height);
   padding-inline: var(--fui-space-3);
+  padding-inline-end: 24px;
   font: inherit;
   font-size: var(--fui-font-size-control);
   color: var(--fui-color-foreground);
@@ -74,6 +80,10 @@
 }
 
 .fui-select-indicator {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 12px;
+  translate: 0 -50%;
   display: block;
   flex: none;
   inline-size: 8px;
@@ -89,13 +99,16 @@
 }
 
 .fui-select-clear-trigger {
+  position: absolute;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  inset-inline-end: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  inline-size: 24px;
-  block-size: 24px;
-  margin-inline-start: calc(var(--fui-space-1) * -1);
+  inline-size: 20px;
+  block-size: 20px;
   font: inherit;
   color: var(--fui-color-muted-foreground);
   background: none;
@@ -113,8 +126,8 @@
 
   &::before {
     content: '';
-    inline-size: 10px;
-    block-size: 10px;
+    inline-size: 9px;
+    block-size: 9px;
     background: currentColor;
     clip-path: polygon(
       20% 0,
