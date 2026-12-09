@@ -1,4 +1,4 @@
-export { createSelect, enhanceSelect } from './select.ts'
+export { createSelect, enhanceSelect } from './select.tsx'
 export { collection } from '../shared/collection.ts'
 export type { FuiCollection, FuiItems } from '../shared/collection.ts'
 export type {

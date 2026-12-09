@@ -1,5 +1,3 @@
-import { createElement as h } from '@lilian1315/create-element/faisceau'
-import { build } from '@lilian1315/create-element/faisceau/virtual/dom'
 import type { Meta, StoryObj } from '@storybook/html-vite'
 import { createSelect, enhanceSelect } from 'faisceau-ui/select'
 import type { SelectProps } from 'faisceau-ui/select'
@@ -41,8 +39,8 @@ const meta = {
 
     const mode = signal<'short' | 'long'>('short')
 
-    const host = h('div')
-    const form = build<'form'>(
+    const host = (<div />) as HTMLElement
+    const form = (
       <form style={{ display: 'grid', gap: '16px', width: '320px', maxWidth: '100%' }}>
         <div style={{ display: 'flex', gap: '12px' }}>
           <button
@@ -65,8 +63,8 @@ const meta = {
           <button type="submit">Read FormData</button>
           <button type="reset">Reset</button>
         </div>
-      </form>,
-    )
+      </form>
+    ) as HTMLFormElement
     story.canvas.append(form)
     const controller = createSelect({
       ...args,
@@ -128,7 +126,7 @@ export const Enhance: Story = {
       description:
         'A trigger button and a list are enough. Missing parts are generated; destroy restores the original markup.',
     })
-    const root = build<'div'>(
+    const root = (
       <div class="fui-select" style={{ width: '320px' }}>
         <label class="fui-field-label">Country</label>
         <button type="button" class="fui-select-trigger">
@@ -145,8 +143,8 @@ export const Enhance: Story = {
             Korea
           </li>
         </ul>
-      </div>,
-    )
+      </div>
+    ) as HTMLElement
     const source = root.outerHTML
     story.canvas.append(root)
     const controller = enhanceSelect(root, {
@@ -154,14 +152,17 @@ export const Enhance: Story = {
         story.output.textContent = JSON.stringify(value)
       },
     })
-    const destroy = h('button', {
-      type: 'button',
-      onclick: () => {
-        controller.destroy()
-        destroy.disabled = true
-      },
-      children: 'Destroy enhancement',
-    })
+    const destroy = (
+      <button
+        type="button"
+        onclick={() => {
+          controller.destroy()
+          destroy.disabled = true
+        }}
+      >
+        Destroy enhancement
+      </button>
+    ) as HTMLButtonElement
     story.canvas.append(destroy)
     trackController(story.root, controller)
     story.setSource(`${source}\n\nenhanceSelect(root)`)

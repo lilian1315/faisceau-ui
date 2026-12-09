@@ -1,6 +1,5 @@
 import { createDrawer, enhanceDrawer } from 'faisceau-ui'
 import type { Meta, StoryObj } from '@storybook/html-vite'
-import { build } from '@lilian1315/create-element/faisceau/virtual/dom'
 
 import { createStoryShell, trackController } from './story.tsx'
 
@@ -25,12 +24,12 @@ export const create: Story = {
       description:
         'La machine Zag Drawer gère le focus, les snap points et les gestes de glissement. Le trigger reste externe. Le corps défile indépendamment de la zone de grip et du header, avec des ombres de bordure apparaissant quand le contenu dépasse les bords.',
     })
-    const trigger = build<'button'>(
+    const trigger = (
       <button class="fui-story__button" id="story-drawer-trigger" type="button">
         Ouvrir le panneau
-      </button>,
-    )
-    const host = build<'div'>(<div />)
+      </button>
+    ) as HTMLButtonElement
+    const host = (<div />) as HTMLDivElement
     story.canvas.append(trigger, host)
     trackController(
       story.root,
@@ -64,12 +63,12 @@ export const enhance: Story = {
       description:
         'Seul le contenu métier est nécessaire dans le HTML initial ; le trigger est externe.',
     })
-    const trigger = build<'button'>(
+    const trigger = (
       <button class="fui-story__button" id="story-drawer-enhance-trigger" type="button">
         Navigation
-      </button>,
-    )
-    const root = build<'div'>(
+      </button>
+    ) as HTMLButtonElement
+    const root = (
       <div class="fui-drawer">
         <aside class="fui-drawer-content">
           <h2 class="fui-drawer-title">Navigation</h2>
@@ -86,8 +85,8 @@ export const enhance: Story = {
           <p>Ligne 10 — texte suffisant pour permettre le défilement.</p>
           <footer class="fui-drawer-footer">Annuler · Appliquer</footer>
         </aside>
-      </div>,
-    )
+      </div>
+    ) as HTMLDivElement
     story.canvas.append(trigger, root)
     trackController(
       story.root,

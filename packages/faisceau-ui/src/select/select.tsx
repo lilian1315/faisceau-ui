@@ -32,38 +32,26 @@ interface Parts {
 
 /** Build the complete anatomy. Owned and removed by `destroy()`. */
 function buildRoot(props: SelectProps): HTMLElement {
-  return h('div', {
-    class: 'fui-select',
-    children: [
-      props.label !== undefined
-        ? h('label', { class: 'fui-field-label', children: props.label })
-        : null,
-      h('div', {
-        class: 'fui-select-control',
-        children: [
-          h('button', {
-            class: 'fui-select-trigger',
-            type: 'button',
-            children: [
-              h('span', { class: 'fui-select-value' }),
-              h('span', { class: 'fui-select-indicator' }),
-            ],
-          }),
-          props.clearable === true
-            ? h('button', { class: 'fui-select-clear-trigger', type: 'button' })
-            : null,
-        ],
-      }),
-      h('div', {
-        class: 'fui-select-positioner',
-        children: h('div', {
-          class: 'fui-select-content',
-          children: h('ul', { class: 'fui-select-list' }),
-        }),
-      }),
-      h('select', { class: 'fui-select-native-select' }),
-    ],
-  })
+  return (
+    <div class="fui-select">
+      {props.label !== undefined ? <label class="fui-field-label">{props.label}</label> : null}
+      <div class="fui-select-control">
+        <button type="button" class="fui-select-trigger">
+          <span class="fui-select-value" />
+          <span class="fui-select-indicator" />
+        </button>
+        {props.clearable === true ? (
+          <button type="button" class="fui-select-clear-trigger" />
+        ) : null}
+      </div>
+      <div class="fui-select-positioner">
+        <div class="fui-select-content">
+          <ul class="fui-select-list" />
+        </div>
+      </div>
+      <select class="fui-select-native-select" />
+    </div>
+  ) as HTMLElement
 }
 
 /** Resolve and validate the anatomy after the tree exists. */
@@ -121,13 +109,13 @@ export function enhanceSelect(root: HTMLElement, props: EnhanceSelectProps = {})
 
   let value = trigger.querySelector<HTMLElement>('.fui-select-value')
   if (!value) {
-    value = h('span', { class: 'fui-select-value' })
+    value = (<span class="fui-select-value" />) as HTMLElement
     trigger.prepend(value)
     generated.push(value)
   }
   let indicator = trigger.querySelector<HTMLElement>('.fui-select-indicator')
   if (!indicator) {
-    indicator = h('span', { class: 'fui-select-indicator' })
+    indicator = (<span class="fui-select-indicator" />) as HTMLElement
     trigger.append(indicator)
     generated.push(indicator)
   }
@@ -137,8 +125,8 @@ export function enhanceSelect(root: HTMLElement, props: EnhanceSelectProps = {})
   let listHost: HTMLElement
   if (list) {
     restore.push(captureAttributes(list))
-    positioner = h('div', { class: 'fui-select-positioner' })
-    content = h('div', { class: 'fui-select-content' })
+    positioner = (<div class="fui-select-positioner" />) as HTMLElement
+    content = (<div class="fui-select-content" />) as HTMLElement
     const listParent = list.parentNode!
     const listNext = list.nextSibling
     content.append(list)
@@ -148,9 +136,9 @@ export function enhanceSelect(root: HTMLElement, props: EnhanceSelectProps = {})
     restore.push(() => listParent.insertBefore(list, listNext))
     listHost = list
   } else {
-    listHost = h('ul', { class: 'fui-select-list' })
-    content = h('div', { class: 'fui-select-content', children: listHost })
-    positioner = h('div', { class: 'fui-select-positioner', children: content })
+    listHost = (<ul class="fui-select-list" />) as HTMLElement
+    content = (<div class="fui-select-content">{listHost}</div>) as HTMLElement
+    positioner = (<div class="fui-select-positioner">{content}</div>) as HTMLElement
     root.append(positioner)
     generated.push(positioner)
   }
@@ -158,12 +146,12 @@ export function enhanceSelect(root: HTMLElement, props: EnhanceSelectProps = {})
   let clear = root.querySelector<HTMLButtonElement>('.fui-select-clear-trigger')
   if (clear) restore.push(captureAttributes(clear))
   if (props.clearable === true && !clear) {
-    clear = h('button', { class: 'fui-select-clear-trigger', type: 'button' })
+    clear = (<button type="button" class="fui-select-clear-trigger" />) as HTMLButtonElement
     trigger.after(clear)
     generated.push(clear)
   }
 
-  const nativeSelect = h('select', { class: 'fui-select-native-select' })
+  const nativeSelect = (<select class="fui-select-native-select" />) as HTMLSelectElement
   root.append(nativeSelect)
   generated.push(nativeSelect)
 

@@ -1,6 +1,6 @@
 import { expectTypeOf, it } from 'vite-plus/test'
 import * as select from '@zag-js/select'
-import { createSelect, enhanceSelect } from './select.ts'
+import { createSelect, enhanceSelect } from './select.tsx'
 import type { SelectApi, SelectController, SelectItem } from './types.ts'
 
 it('creates a controller with a typed Zag api', () => {

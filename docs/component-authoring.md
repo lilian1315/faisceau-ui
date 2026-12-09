@@ -23,7 +23,8 @@ Use `packages/faisceau-ui/src/<component>/` with:
 - `index.ts` for the public subpath;
 - `<component>.test.ts` for browser behavior.
 
-Build DOM with `h` from `@lilian1315/create-element`. Give structural nodes one stable
+Build markup as TSX through the `@lilian1315/create-element/faisceau` JSX runtime (immediate
+DOM, faisceau-reactive attributes); keep `createElement` for nodes produced inside loops. Give structural nodes one stable
 `fui-*` class; these classes are both the public anatomy and the enhancement lookup contract. Reserve
 `data-*` attributes for Zag behavior/state or actual application data. Render icons as
 `fui-icon` mask spans referencing the vendored Lucide SVGs in `src/icons/` instead of
