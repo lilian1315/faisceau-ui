@@ -1,243 +1,344 @@
 import '../styles/base.scss'
 import '../styles/select.scss'
+
 import * as select from '@zag-js/select'
-import { batch, effect, signal } from 'faisceau'
-import { createZagMachine } from '../core'
-import { captureAttributes, captureChildNodes, getLookupRoot, insertAfter } from '../shared/dom.ts'
+import { effect, signal } from 'faisceau'
+import { createElement as h } from '@lilian1315/create-element'
+import { createZagMachine } from '../core/index.ts'
+import { captureAttributes, getLookupRoot } from '../shared/dom.ts'
 import { createId } from '../shared/id.ts'
-import { getItemId, type FuiItem } from '../shared/items.ts'
-import { requireFuiClass } from '../shared/parts.ts'
-import { trackPopupWidth } from '../shared/popup-width.ts'
-import { buildItem, createMarkup } from './markup.ts'
-import { collectionItems, toCollection, type FuiCollection } from '../shared/collection.ts'
-import { createValueSelection } from '../shared/value-selection.ts'
-import { renderCollection } from '../shared/collection-renderer.ts'
-import { readNativeItems, reconcileNativeSelectOptions } from '../shared/native-options.ts'
-import {
-  bindNativeEvents,
-  readValue,
-  writeValue,
-  syncNativeCollection,
-  trackCollectionReset,
-} from '../shared/native-select.ts'
-import type { EnhanceSelectProps, SelectController, SelectProps } from './types.ts'
+import type {
+  EnhanceSelectProps,
+  MaybeSelectItems,
+  SelectApi,
+  SelectController,
+  SelectItem,
+  SelectItems,
+  SelectProps,
+} from './types.ts'
+
+interface Parts {
+  root: HTMLElement
+  label: HTMLElement | null
+  trigger: HTMLButtonElement
+  value: HTMLElement
+  indicator: HTMLElement | null
+  clear: HTMLButtonElement | null
+  positioner: HTMLElement
+  content: HTMLElement
+  list: HTMLElement
+  nativeSelect: HTMLSelectElement
+}
+
+/** Build the complete anatomy. Owned and removed by `destroy()`. */
+function buildRoot(props: SelectProps): HTMLElement {
+  return h('div', {
+    class: 'fui-select',
+    children: [
+      props.label !== undefined
+        ? h('label', { class: 'fui-field-label', children: props.label })
+        : null,
+      h('div', {
+        class: 'fui-select-control',
+        children: [
+          h('button', {
+            class: 'fui-select-trigger',
+            type: 'button',
+            children: [
+              h('span', { class: 'fui-select-value' }),
+              h('span', { class: 'fui-select-indicator' }),
+            ],
+          }),
+          props.clearable === true
+            ? h('button', { class: 'fui-select-clear-trigger', type: 'button' })
+            : null,
+        ],
+      }),
+      h('div', {
+        class: 'fui-select-positioner',
+        children: h('div', {
+          class: 'fui-select-content',
+          children: h('ul', { class: 'fui-select-list' }),
+        }),
+      }),
+      h('select', { class: 'fui-select-native-select' }),
+    ],
+  })
+}
+
+/** Resolve and validate the anatomy after the tree exists. */
+function resolveParts(root: HTMLElement): Parts {
+  const part = <T extends HTMLElement = HTMLElement>(name: string) => {
+    const node = root.querySelector<T>(`.fui-select-${name}`)
+    if (!node) throw new Error(`[Faisceau UI] Select is missing .fui-select-${name}.`)
+    return node
+  }
+  return {
+    root,
+    label: root.querySelector<HTMLElement>('.fui-field-label'),
+    trigger: part<HTMLButtonElement>('trigger'),
+    value: part('value'),
+    indicator: root.querySelector<HTMLElement>('.fui-select-indicator'),
+    clear: root.querySelector<HTMLButtonElement>('.fui-select-clear-trigger'),
+    positioner: part('positioner'),
+    content: part('content'),
+    list: part('list'),
+    nativeSelect: part<HTMLSelectElement>('native-select'),
+  }
+}
 
 export function createSelect(props: SelectProps): SelectController {
-  const {
-    items: inputs,
-    label: _label,
-    description: _description,
-    clearable: _clearable,
-    ...behavior
-  } = props
-  if (inputs === undefined) throw new Error('[Faisceau UI] Select creation requires options.items.')
-  const source = toCollection(inputs)
-  const items = collectionItems(source)
-  validateValues(items)
-  return setup(createMarkup(items, props), source, behavior)
+  if (props.items === undefined) throw new Error('[Faisceau UI] Select requires options.items.')
+  const root = buildRoot(props)
+  const parts = resolveParts(root)
+  return setup(parts, props.items, props, () => root.remove())
 }
 
 export function enhanceSelect(root: HTMLElement, props: EnhanceSelectProps = {}): SelectController {
-  if (!root.classList.contains('fui-select'))
-    throw new Error('[Faisceau UI] Select requires .fui-select.')
-  const native = requireFuiClass<HTMLSelectElement>(root, 'fui-select-native-select')
-  if (!(native instanceof HTMLSelectElement))
-    throw new Error('[Faisceau UI] Select requires a native <select>.')
-  const placeholderOption = native.querySelector<HTMLOptionElement>('option[data-placeholder]')
-  const nativeItems = readNativeItems(native)
-  const source = toCollection(props.items ?? nativeItems)
-  const items = collectionItems(source)
-  validateValues(items)
-  const restore = [root, ...root.querySelectorAll('*')].map(captureAttributes)
-  restore.push(
-    captureChildNodes(native),
-    ...Array.from(native.querySelectorAll('optgroup, option'), captureChildNodes),
-  )
-  const initialValue = readValue(native)
-  if (props.items !== undefined || nativeItems.length !== items.length)
-    reconcileNativeSelectOptions(native, items, props.placeholder ?? placeholderOption?.label ?? '')
-  const parent = root.parentNode
-  const next = root.nextSibling
-  const markup = createMarkup(items, { ...props, items, label: props.label ?? '' })
+  if (!(root instanceof HTMLElement) || !root.classList.contains('fui-select'))
+    throw new Error('[Faisceau UI] Select enhancement requires .fui-select.')
+
+  const trigger = root.querySelector<HTMLButtonElement>('.fui-select-trigger')
+  if (!trigger)
+    throw new Error('[Faisceau UI] Select enhancement requires a .fui-select-trigger button.')
+  if (trigger.tagName !== 'BUTTON')
+    throw new Error('[Faisceau UI] The .fui-select-trigger must be a <button>.')
+
   const generated: Element[] = []
-  for (const child of Array.from(markup.children)) {
-    if (child.classList.contains('fui-select-native-select')) continue
-    const isLabel = child.classList.contains('fui-label')
-    const isDescription = child.classList.contains('fui-select-description')
-    const existing = isLabel || isDescription ? root.querySelector(`.${child.className}`) : null
-    if (existing) {
-      const text = isLabel ? props.label : props.description
-      if (text !== undefined) {
-        restore.push(captureChildNodes(existing))
-        existing.textContent = text
-      }
-    } else {
-      if (isLabel) root.prepend(child)
-      else if (child.classList.contains('fui-select-control'))
-        insertAfter(native.parentNode!, child, native)
-      else if (child.classList.contains('fui-select-positioner')) {
-        const control = root.querySelector('.fui-select-control')!
-        insertAfter(control.parentNode!, child, control)
-      } else root.append(child)
-      generated.push(child)
-    }
+  const restore: (() => void)[] = []
+  const list = root.querySelector<HTMLElement>('.fui-select-list')
+  const markupItems = list ? readMarkupItems(list) : []
+  const items: MaybeSelectItems | undefined =
+    props.items ?? (markupItems.length > 0 ? markupItems : undefined)
+  if (!items)
+    throw new Error(
+      '[Faisceau UI] Select enhancement needs options.items or .fui-select-item rows with data-value.',
+    )
+
+  const label = root.querySelector<HTMLElement>('.fui-field-label')
+  if (label) restore.push(captureAttributes(label))
+  restore.push(captureAttributes(root), captureAttributes(trigger))
+
+  let value = trigger.querySelector<HTMLElement>('.fui-select-value')
+  if (!value) {
+    value = h('span', { class: 'fui-select-value' })
+    trigger.prepend(value)
+    generated.push(value)
   }
-  return setup(
+  let indicator = trigger.querySelector<HTMLElement>('.fui-select-indicator')
+  if (!indicator) {
+    indicator = h('span', { class: 'fui-select-indicator' })
+    trigger.append(indicator)
+    generated.push(indicator)
+  }
+
+  let positioner: HTMLElement
+  let content: HTMLElement
+  let listHost: HTMLElement
+  if (list) {
+    restore.push(captureAttributes(list))
+    positioner = h('div', { class: 'fui-select-positioner' })
+    content = h('div', { class: 'fui-select-content' })
+    const listParent = list.parentNode!
+    const listNext = list.nextSibling
+    content.append(list)
+    positioner.append(content)
+    root.append(positioner)
+    generated.push(positioner)
+    restore.push(() => listParent.insertBefore(list, listNext))
+    listHost = list
+  } else {
+    listHost = h('ul', { class: 'fui-select-list' })
+    content = h('div', { class: 'fui-select-content', children: listHost })
+    positioner = h('div', { class: 'fui-select-positioner', children: content })
+    root.append(positioner)
+    generated.push(positioner)
+  }
+
+  let clear = root.querySelector<HTMLButtonElement>('.fui-select-clear-trigger')
+  if (clear) restore.push(captureAttributes(clear))
+  if (props.clearable === true && !clear) {
+    clear = h('button', { class: 'fui-select-clear-trigger', type: 'button' })
+    trigger.after(clear)
+    generated.push(clear)
+  }
+
+  const nativeSelect = h('select', { class: 'fui-select-native-select' })
+  root.append(nativeSelect)
+  generated.push(nativeSelect)
+
+  const parts: Parts = {
     root,
-    source,
-    {
-      name: native.name || undefined,
-      form: native.getAttribute('form') ?? undefined,
-      autoComplete: native.getAttribute('autocomplete') ?? undefined,
-      multiple: native.multiple,
-      required: native.required,
-      disabled: native.disabled,
-      defaultValue: initialValue,
-      placeholder: placeholderOption?.label,
-      ...props,
-    },
-    () => {
-      generated.forEach((node) => node.remove())
-      restore.forEach((fn) => fn())
-      if (parent && root.parentNode !== parent)
-        parent.insertBefore(root, next?.parentNode === parent ? next : null)
-    },
-  ).start()
+    label,
+    trigger,
+    value,
+    indicator,
+    clear,
+    positioner,
+    content,
+    list: listHost,
+    nativeSelect,
+  }
+  const teardown = () => {
+    for (const node of generated) node.remove()
+    for (const restoreAttributes of restore) restoreAttributes()
+  }
+  return setup(parts, items, props, teardown).start()
+}
+
+function readMarkupItems(list: HTMLElement): SelectItem[] {
+  const items: SelectItem[] = []
+  for (const row of list.querySelectorAll<HTMLElement>('.fui-select-item')) {
+    const value = row.getAttribute('data-value')
+    const label = (
+      row.querySelector<HTMLElement>('.fui-select-item-text') ?? row
+    ).textContent?.trim()
+    if (value === null || value === '' || !label) {
+      throw new Error('[Faisceau UI] Every .fui-select-item needs a non-empty data-value and text.')
+    }
+    items.push({ value, label, disabled: row.hasAttribute('data-disabled') })
+  }
+  return items
+}
+
+function normalizeItems(source: SelectItems | (() => SelectItems)): SelectItem[] {
+  const raw = typeof source === 'function' ? source() : source
+  const seen = new Set<string>()
+  const items: SelectItem[] = []
+  for (const item of raw) {
+    if (typeof item?.value !== 'string' || item.value === '')
+      throw new Error('[Faisceau UI] Select item values must be non-empty strings.')
+    if (typeof item?.label !== 'string')
+      throw new Error('[Faisceau UI] Select item labels must be strings.')
+    if (seen.has(item.value)) {
+      console.warn(`[Faisceau UI] Duplicate select item value "${item.value}" ignored.`)
+      continue
+    }
+    seen.add(item.value)
+    items.push(item)
+  }
+  return items
 }
 
 function setup(
-  root: HTMLElement,
-  initialCollection: FuiCollection,
-  props: EnhanceSelectProps,
-  restore?: () => void,
+  parts: Parts,
+  items: MaybeSelectItems,
+  props: SelectProps | EnhanceSelectProps,
+  teardown: () => void,
 ): SelectController {
-  if (!root.classList.contains('fui-select'))
-    throw new Error('[Faisceau UI] Select requires .fui-select.')
-  const part = <T extends HTMLElement = HTMLElement>(name: string) =>
-    requireFuiClass<T>(root, `fui-select-${name}`)
-  // Both ownership paths use the same generated control and popup.
-  const native = part<HTMLSelectElement>('native-select')
-  const label = requireFuiClass(root, 'fui-label')
-  const control = part('control')
-  const trigger = part<HTMLButtonElement>('trigger')
-  const valueText = part('value-text')
-  const indicator = part('indicator')
-  const positioner = part('positioner')
-  const content = part('content')
-  const list = part('list')
-  const description = root.querySelector<HTMLElement>('.fui-select-description')
-  const clear = root.querySelector<HTMLButtonElement>('.fui-select-clear-trigger')
+  const { root, label, trigger, value, indicator, clear, positioner, content, list, nativeSelect } =
+    parts
   const {
-    id = createId('select'),
-    placeholder = 'Select an option',
-    label: _label,
-    description: _description,
+    label: labelText,
     clearable: _clearable,
-    items: _items,
-    selectSameValue = true,
+    placeholder = 'Select an option',
+    id = createId('select'),
     ...behavior
   } = props
-  const collection = signal(initialCollection)
-  const selection = createValueSelection({
-    getCollection: () => collection.get(),
-    enabled: selectSameValue,
-    multiple: behavior.multiple ?? false,
-    value: behavior.value,
-    defaultValue: behavior.defaultValue ?? readValue(native),
-    onValueChange: behavior.onValueChange,
-  })
-  writeValue(native, selection.initialValue)
 
-  const hasValue = signal(readValue(native).length > 0)
-  const shouldAlign = () => !!behavior.alignItemWithTrigger && !behavior.multiple && hasValue.get()
+  const collection = signal(select.collection<SelectItem>({ items: normalizeItems(items) }))
+  const stopItems =
+    typeof items === 'function'
+      ? effect(() => {
+          collection.set(select.collection<SelectItem>({ items: normalizeItems(items) }))
+        })
+      : () => {}
+
   const zag = createZagMachine(
-    select.machine as select.Machine<FuiItem>,
+    select.machine as unknown as select.Machine<SelectItem>,
     () => ({
       ...behavior,
-      ...selection.props(),
-      positioning: {
-        getAnchorElement: () => control,
-        ...behavior.positioning,
-      },
-      alignItemWithTrigger: shouldAlign(),
-      id,
       collection: collection.get(),
+      id,
+      positioning: { getAnchorElement: () => trigger, ...behavior.positioning },
       getRootNode: () => getLookupRoot(root),
+      scrollToIndexFn: ({ index }: { index: number }) => {
+        list.children[index]?.scrollIntoView({ block: 'nearest' })
+      },
     }),
-    (service, normalize) => selection.connect(select.connect(service, normalize)),
+    select.connect,
   )
 
-  zag.bind(root, (api) => api.getRootProps())
-  zag.bind(label, (api) => api.getLabelProps())
-  zag.bind(control, (api) => api.getControlProps())
-  zag.bind(trigger, (api) => ({
-    ...api.getTriggerProps(),
-    'aria-describedby': description ? `${id}:description` : undefined,
-  }))
-  zag.bind(valueText, (api) => api.getValueTextProps())
-  zag.bind(indicator, (api) => api.getIndicatorProps())
-  zag.bind(positioner, (api) => api.getPositionerProps())
-  zag.bind(content, (api) => api.getContentProps())
-  zag.bind(list, (api) => api.getListProps())
-  if (description) description.id = `${id}:description`
-  if (clear)
-    zag.bind(clear, (api) => ({
-      ...api.getClearTriggerProps(),
-      disabled: api.disabled || props.readOnly,
-    }))
-  const stopRows = renderCollection({
-    list,
-    prefix: 'fui-select',
-    getCollection: () => collection.get(),
-    createItem: buildItem,
-    bind: (element, getter) => zag.bind(element, getter),
-  })
-  const nativeState = {
-    native,
-    getCollection: () => collection.get(),
-    getValue: () => zag.api.peek().value,
-    setValue: (value: string[]) => zag.api.peek().setValue(value),
-    writeValue: (value: string[]) => writeValue(native, selection.normalize(value)),
+  const rowDisposers = new Map<string, () => void>()
+  const renderRows = (currentItems: SelectItem[]) => {
+    for (const dispose of rowDisposers.values()) dispose()
+    rowDisposers.clear()
+    list.replaceChildren()
+    for (const item of currentItems) {
+      const row = h('li', {
+        class: 'fui-select-item',
+        children: h('span', { class: 'fui-select-item-text', children: item.label }),
+      })
+      const disposeRow = zag.bind(row, (api) => api.getItemProps({ item }))
+      const disposeText = zag.bind(row.firstElementChild as HTMLElement, (api) =>
+        api.getItemTextProps({ item }),
+      )
+      rowDisposers.set(item.value, () => {
+        disposeRow()
+        disposeText()
+      })
+      list.append(row)
+    }
   }
-  const stopCollection = syncNativeCollection({
-    ...nativeState,
-    placeholder,
-  })
-  const stopNativeEvents = bindNativeEvents({
-    ...nativeState,
-    focus: () => trigger.focus(),
-    normalize: selection.fromNative,
-  })
-  zag.bind(native, (api) => {
-    // Vanilla maps defaultValue to select.value, which cannot represent multiple
-    // values. Let Zag's native sync and the effect below own option selection.
-    // The native bridge handles both events; Vanilla aliases change to input.
-    const {
-      value: _value,
-      oninput: _onInput,
-      onfocus: _onFocus,
-      ...attrs
-    } = api.getHiddenSelectProps()
-    return attrs
+
+  const optionElements = new Map<string, HTMLOptionElement>()
+  const syncNativeSelect = (currentItems: SelectItem[], selected: string[]) => {
+    const known = new Set(optionElements.keys())
+    for (const item of currentItems) {
+      let option = optionElements.get(item.value)
+      if (!option) {
+        option = h('option', { value: item.value, children: item.label })
+        optionElements.set(item.value, option)
+        nativeSelect.append(option)
+      }
+      option.disabled = item.disabled === true
+      option.selected = selected.includes(item.value)
+      known.delete(item.value)
+    }
+    for (const stale of known) {
+      optionElements.get(stale)?.remove()
+      optionElements.delete(stale)
+    }
+  }
+
+  const stopRows = effect(() => {
+    renderRows(collection.get().items)
   })
   const stopSync = effect(() => {
     const api = zag.api.get()
-    hasValue.set(api.hasSelectedItems)
-    valueText.textContent = api.hasSelectedItems ? api.valueAsString : placeholder
-    writeValue(native, api.value)
+    syncNativeSelect(collection.get().items, api.value)
+    value.textContent = api.hasSelectedItems ? api.valueAsString : placeholder
+    value.toggleAttribute('data-placeholder-shown', !api.hasSelectedItems)
+    clear?.toggleAttribute('hidden', !api.hasSelectedItems)
     if (!api.open) {
-      // Popper writes --x/--y straight onto the element, so spreadProps never
-      // cleans them up. Clear them on close: on reopen the positioner then stays
-      // hidden off-screen (transform fallback) until placement/alignment applies,
-      // instead of flashing at the previous open's coordinates for a frame.
       positioner.style.removeProperty('--x')
       positioner.style.removeProperty('--y')
     }
   })
+
+  zag.bind(root, (api) => api.getRootProps())
+  if (label) zag.bind(label, (api) => api.getLabelProps())
+  zag.bind(trigger, (api) => {
+    const triggerProps = api.getTriggerProps()
+    if (label || labelText === undefined) return triggerProps
+    return { ...triggerProps, 'aria-labelledby': undefined, 'aria-label': labelText }
+  })
+  zag.bind(value, (api) => api.getValueTextProps())
+  if (indicator) zag.bind(indicator, (api) => api.getIndicatorProps())
+  if (clear) zag.bind(clear, (api) => api.getClearTriggerProps())
+  zag.bind(positioner, (api) => api.getPositionerProps())
+  zag.bind(content, (api) => api.getContentProps())
+  zag.bind(list, (api) => api.getListProps())
+  zag.bind(nativeSelect, (api) => {
+    const { defaultValue: _defaultValue, ...attrs } = api.getHiddenSelectProps()
+    return attrs
+  })
+
   let started = false
   let destroyed = false
-  let stopReset = () => {}
-  let stopWidth = () => {}
+  const assertAlive = () => {
+    if (destroyed) throw new Error('[Faisceau UI] Cannot start or mount a destroyed Select.')
+  }
   return {
     root,
     api: zag.api,
@@ -246,12 +347,7 @@ function setup(
     },
     setItems(next) {
       assertAlive()
-      const source = toCollection(next)
-      validateValues(collectionItems(source))
-      batch(() => {
-        selection.capture()
-        collection.set(source)
-      })
+      collection.set(select.collection<SelectItem>({ items: normalizeItems(next) }))
     },
     mount(target) {
       assertAlive()
@@ -261,9 +357,7 @@ function setup(
     start() {
       assertAlive()
       if (!started) {
-        stopWidth = trackPopupWidth(control, positioner)
         zag.start()
-        stopReset = trackCollectionReset(nativeState)
         started = true
       }
       return this
@@ -271,26 +365,13 @@ function setup(
     destroy() {
       if (destroyed) return
       destroyed = true
-      const value = zag.api.get().value
-      stopSync()
-      stopCollection()
       stopRows()
-      stopNativeEvents()
-      stopReset()
-      stopWidth()
+      stopSync()
+      stopItems()
+      for (const dispose of rowDisposers.values()) dispose()
+      rowDisposers.clear()
       zag.destroy()
-      if (restore) {
-        restore()
-        writeValue(native, value)
-      } else root.remove()
+      teardown()
     },
   }
-  function assertAlive() {
-    if (destroyed) throw new Error('[Faisceau UI] Cannot start or mount a destroyed Select.')
-  }
-}
-
-function validateValues(items: FuiItem[]): void {
-  if (items.some((item) => getItemId(item) === ''))
-    throw new Error('[Faisceau UI] Select reserves the empty value for its placeholder.')
 }

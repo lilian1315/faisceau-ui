@@ -14,8 +14,11 @@ export type {
 export { createSelect, enhanceSelect } from './select/index.ts'
 export type {
   EnhanceSelectProps,
+  MaybeSelectItems,
   SelectApi,
   SelectController,
+  SelectItem,
+  SelectItems,
   SelectProps,
 } from './select/index.ts'
 

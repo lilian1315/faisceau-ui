@@ -13,7 +13,6 @@ afterEach(() => {
 
 for (const [name, component, create, enhance] of [
   ['combobox', combobox, combobox.createCombobox, combobox.enhanceCombobox],
-  ['select', select, select.createSelect, select.enhanceSelect],
 ] as const) {
   describe(`${name} reactive collections`, () => {
     const initial = () =>

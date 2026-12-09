@@ -69,11 +69,7 @@ const select = createSelect({
   name: 'display-mode',
   items: [
     { value: 'simple', label: 'Simple' },
-    {
-      value: 'expert',
-      label: 'Expert',
-      description: 'Affiche tous les réglages',
-    },
+    { value: 'expert', label: 'Expert' },
     { value: 'legacy', label: 'Historique', disabled: true },
   ],
 })
@@ -81,18 +77,12 @@ const select = createSelect({
 select.mount(document.querySelector('#app')!)
 ```
 
-Une chaîne peut servir de raccourci d'item ; sa valeur et son libellé seront identiques.
-
-Les options suivent Zag `2.0.0-next.4` : `multiple`, `defaultValue`, `value`, `onValueChange`,
-`disabled`, `readOnly`, `required`, `deselectable`, `loopFocus` et `alignItemWithTrigger`.
-Avec `alignItemWithTrigger: true`, l'option sélectionnée est alignée après le calcul de la hauteur
-plafonnée du popup, y compris dans une longue liste. Sans sélection, en mode multiple ou lorsque
-l'alignement exact ne tient pas dans la zone visible, Select conserve le positionnement standard
-de Zag et Floating UI. La valeur vide est réservée au placeholder. Les options peuvent être
-remplacées avec `setItems()`.
+Chaque item est un objet `{ value, label, disabled? }`. `items` accepte aussi un getter suivi
+par Faisceau : ses changements republient la liste comme `setItems()`. Les options suivent Zag
+`2.0.0-next.4` : `multiple`, `defaultValue`, `value`, `onValueChange`, `disabled`, `readOnly`,
+`required`, `invalid`, `deselectable`, `loopFocus`, `closeOnSelect` et `positioning`.
 
 Références : [machine v2](https://github.com/chakra-ui/zag/tree/v2/packages/machines/select/src),
-[tests e2e d'alignement](https://github.com/chakra-ui/zag/blob/v2/e2e/select-align-with-trigger.e2e.ts) et
 [démo du site](https://github.com/chakra-ui/zag/blob/v2/website/demos/select.tsx).
 
 ## Créer une Combobox
@@ -182,9 +172,10 @@ avec un `id` explicite, `value` reste la valeur soumise.
 
 ### Sélection des valeurs identiques
 
-Select et Combobox proposent `selectSameValue`, **activé par défaut**. Sélectionner une option
-sélectionne aussi les options activées ayant la même valeur soumise, même si leurs `data-id`
-diffèrent. Retirer une option en mode multiple, ou appeler `api.clearValue(id)`, retire tout
+Combobox propose `selectSameValue`, **activé par défaut**. Sélectionner une option sélectionne
+aussi les options activées ayant la même valeur soumise, même si leurs `data-id` diffèrent.
+Select n'applique pas cette règle : chaque `value` est unique dans sa liste, et les doublons
+sont ignorés avec un avertissement console. Retirer une option en mode multiple, ou appeler `api.clearValue(id)`, retire tout
 son groupe. Les éléments désactivés ne sont pas ajoutés automatiquement.
 
 ```ts
@@ -223,7 +214,7 @@ La propriété `collection` et la méthode `setCollection()` sont remplacées pa
 
 ## Groupes
 
-Les options de Select et Combobox acceptent `group: 'Europe'` : les options consécutives du
+Les options de Combobox acceptent `group: 'Europe'` : les options consécutives du
 même groupe partagent un libellé accessible et un `<optgroup>` natif. Les options sans `group`
 restent indépendantes, dans l'ordre fourni. Par exemple :
 
@@ -235,7 +226,7 @@ items: [
 ]
 ```
 
-`enhanceSelect` et `enhanceCombobox` reprennent les libellés des `<optgroup>` existants et
+`enhanceCombobox` reprend les libellés des `<optgroup>` existants et
 respectent leur état `disabled`. Combobox rend les groupes avec des résultats pendant le filtrage ;
 `setItems()` permet aussi de modifier les groupes en conservant les options retenues.
 Les classes d'anatomie sont `fui-select-item-group`, `fui-select-item-group-label`,
@@ -278,9 +269,9 @@ En mode enhance, l'attribut HTML natif suffit : `<select multiple>`. Les options
 
 ## Formulaires HTML natifs
 
-Select et Combobox gardent un véritable `<select>` dans le document. Le contrôle natif porte le `name`, participe à `FormData`, applique `required` et `disabled`, et retrouve sa valeur initiale lors de `form.reset()`. Pour une Combobox, la valeur soumise est bien la valeur de l'option, pas son libellé visible.
+Select et Combobox gardent un véritable `<select>` dans le document : visible et adopté pour la Combobox, caché pour le Select. Le contrôle natif porte le `name`, participe à `FormData`, applique `required` et `disabled`, et retrouve sa valeur initiale lors de `form.reset()`. Pour une Combobox, la valeur soumise est bien la valeur de l'option, pas son libellé visible.
 
-Une sélection effectuée depuis l'interface visuelle émet les événements natifs bouillonnants `input`, puis `change`, sur ce `<select>`. Les listeners déjà attachés à un markup amélioré continuent donc de fonctionner. Si la validation native échoue, le focus est transféré vers le trigger du Select ou le champ de la Combobox.
+Une sélection effectuée depuis l'interface visuelle de la Combobox émet les événements natifs bouillonnants `input`, puis `change`, sur ce `<select>`. Les listeners déjà attachés à un markup amélioré continuent donc de fonctionner. Si la validation native échoue, le focus est transféré vers le trigger du Select ou le champ de la Combobox.
 
 ```ts
 const form = document.querySelector<HTMLFormElement>('#profile')!
@@ -313,12 +304,12 @@ le reset du formulaire.
 ```html
 <form id="settings">
   <div class="fui-select" id="mode-select">
-    <label class="fui-label">Mode d'affichage</label>
-    <select class="fui-select-native-select" name="display-mode" required>
-      <option value="" data-placeholder>Choisir un mode</option>
-      <option value="simple" selected>Simple</option>
-      <option value="expert">Expert</option>
-    </select>
+    <label class="fui-field-label">Mode d'affichage</label>
+    <button type="button" class="fui-select-trigger">Choisir un mode</button>
+    <ul class="fui-select-list">
+      <li class="fui-select-item" data-value="simple">Simple</li>
+      <li class="fui-select-item" data-value="expert">Expert</li>
+    </ul>
   </div>
 </form>
 ```
@@ -326,16 +317,17 @@ le reset du formulaire.
 ```ts
 import { enhanceSelect } from 'faisceau-ui'
 
-const select = enhanceSelect(document.querySelector<HTMLDivElement>('#mode-select')!)
+const select = enhanceSelect(document.querySelector<HTMLDivElement>('#mode-select')!, {
+  name: 'display-mode',
+  required: true,
+})
 ```
 
-Seuls le conteneur `fui-select` et le `<select class="fui-select-native-select">` sont
-requis. Le label `fui-label` et la description `fui-select-description` sont optionnels ;
-ils peuvent aussi être fournis dans les options. Le contrôle visible et le popup sont générés à
-partir des options natives. La destruction retire les éléments générés, restaure le markup initial
-et conserve la sélection native courante. Une option `data-placeholder` fournit le texte du
-placeholder et ne figure pas dans la liste des choix ; l'option `placeholder` passée à
-`enhanceSelect` peut remplacer ce texte.
+Seuls le conteneur `.fui-select` et un bouton `.fui-select-trigger` sont requis. La liste
+`.fui-select-list` et ses lignes `.fui-select-item[data-value]` fournissent les items quand
+`items` est omis ; `data-disabled` est reconnu. Les parties manquantes (valeur, indicateur,
+positioner, contenu, `<select>` natif caché pour les formulaires) sont générées. La destruction
+retire les éléments générés, replace la liste et restaure le markup initial.
 
 ### Combobox existante
 

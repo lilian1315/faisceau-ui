@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import * as select from '../select/index.ts'
 import * as combobox from '../combobox/index.ts'
 
 const controllers: { destroy(): void }[] = []
@@ -15,17 +14,13 @@ const items = [
 ]
 
 for (const [name, create, enhance] of [
-  ['select', select.createSelect, select.enhanceSelect],
   ['combobox', combobox.createCombobox, combobox.enhanceCombobox],
 ] as const) {
   describe(`${name} selected labels`, () => {
     const labels = (root: HTMLElement) =>
-      name === 'select'
-        ? root.querySelector('.fui-select-value-text')!.textContent
-        : Array.from(
-            root.querySelectorAll('.fui-combobox-tag-label'),
-            (tag) => tag.textContent,
-          ).join(', ')
+      Array.from(root.querySelectorAll('.fui-combobox-tag-label'), (tag) => tag.textContent).join(
+        ', ',
+      )
 
     it('deduplicates exact value/label pairs without changing selection or submission', async () => {
       const form = document.createElement('form')

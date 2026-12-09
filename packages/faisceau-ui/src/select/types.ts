@@ -1,30 +1,44 @@
 import type * as select from '@zag-js/select'
-import type { FuiItem } from '../shared/items.ts'
 import type { FuiController } from '../types.ts'
-import type { FuiItems } from '../shared/collection.ts'
 
+/** A single selectable option. */
+export interface SelectItem {
+  /** Submitted form value and selection key. Must be non-empty. */
+  value: string
+  /** Text shown in the list and the trigger. */
+  label: string
+  disabled?: boolean
+}
+
+export type SelectItems = ReadonlyArray<SelectItem>
+
+/** Item list, or a tracked getter returning one. */
+export type MaybeSelectItems = SelectItems | (() => SelectItems)
+
+/** Component options. The behavioral subset follows the Zag Select props vocabulary. */
 export interface SelectProps extends Omit<
-  select.Props<FuiItem>,
+  select.Props<SelectItem>,
   'id' | 'ids' | 'collection' | 'getRootNode'
 > {
   id?: string
-  /** Item array or Zag collection. Arrays are converted automatically. */
-  items: FuiItems
-  /** Select enabled items sharing the submitted value together. @default true */
-  selectSameValue?: boolean
-  label: string
-  description?: string
+  /** Option list. A getter is read reactively and republished through `setItems` semantics. */
+  items: MaybeSelectItems
+  /** Trigger text when nothing is selected. @default 'Select an option' */
   placeholder?: string
+  /** Renders a clear button next to the value. @default false */
   clearable?: boolean
+  /** Text of the generated field label. Ignored when the markup already has one. */
+  label?: string
 }
 
-/** Requires only a root and native select; builds the visible control and popup. */
-export type EnhanceSelectProps = Omit<SelectProps, 'items' | 'label'> & {
-  label?: string
-  items?: FuiItems
+/** Enhancement options. Items come from the markup when omitted. */
+export interface EnhanceSelectProps extends Omit<SelectProps, 'items'> {
+  items?: MaybeSelectItems
 }
-export type SelectApi = select.Api
+
+export type SelectApi = select.Api<any, SelectItem>
+
 export interface SelectController extends FuiController<SelectApi> {
-  /** Replaces the source with an item array or collection for Zag, the popup and the native select. */
-  setItems(items: FuiItems): void
+  /** Replaces the option list used by the machine, the popup and the hidden select. */
+  setItems(items: SelectItems): void
 }

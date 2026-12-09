@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { page, userEvent } from 'vite-plus/test/browser'
-import { createSelect, enhanceSelect } from '../select/select.ts'
 import { createCombobox, enhanceCombobox, collection } from '../combobox/index.ts'
 import type { FuiItemInput } from './items.ts'
 
@@ -17,10 +16,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-for (const [name, create, enhance] of [
-  ['select', createSelect, enhanceSelect],
-  ['combobox', createCombobox, enhanceCombobox],
-] as const) {
+for (const [name, create, enhance] of [['combobox', createCombobox, enhanceCombobox]] as const) {
   describe(`${name} groups`, () => {
     it('keeps multiple grouped values in native forms and restores defaults on reset', async () => {
       const form = document.createElement('form')
@@ -71,7 +67,6 @@ for (const [name, create, enhance] of [
         ).not.toBeNull()
       }
       await page.getByRole('combobox', { name: 'Country' }).click()
-      if (name === 'select') await expect.element(page.getByRole('listbox')).toHaveFocus()
       await vi.waitFor(() => expect(controller.api.get().open).toBe(true))
       await userEvent.keyboard('{ArrowDown}')
       await vi.waitFor(() => expect(controller.api.get().highlightedValue).toBe('fr'))
