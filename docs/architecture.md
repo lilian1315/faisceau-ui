@@ -28,6 +28,12 @@ The framework adapter owns the seam between Zag, Faisceau, and DOM props:
 5. `updateProps()` synchronizes static or Faisceau-tracked machine props.
 6. `destroy()` releases bindings, effects, subscriptions, and the service.
 
+Its `faisceau-zag/anatomy` subpath owns the generic description and assembly layer described
+below: a dedicated JSX runtime, the inert part description, and the assembler that adopts or
+creates parts, installs bindings, reconciles repeated parts, and reverses its work. The runtime
+stays free of component semantics; component-specific markup, native-form behavior, and public
+options remain in `faisceau-ui`.
+
 Machine, props, service, and connector share one schema type so incompatible Zag machines and
 connectors fail during type checking. `api` is read-only. The underlying typed `service` is exposed
 for Zag parent/child compositions such as Toast, not as an alternative DOM-binding path.
@@ -47,6 +53,50 @@ implicitly loads its CSS.
 ### Private packages
 
 - `storybook` documents constructed and enhanced variants in TSX and runs the accessibility addon.
+
+## Declarative anatomy and assembly
+
+Select is the first component authored as one declarative anatomy shared by `create*` and
+`enhance*`. The other components keep their imperative construction until they are migrated and
+verified individually. The anatomy lives in `src/select/anatomy.tsx` and opts into the dedicated runtime with
+`/** @jsxImportSource faisceau-zag/anatomy */`, so JSX produces an inspectable description instead
+of DOM. The general-purpose `@lilian1315/create-element` runtime is untouched.
+
+Descriptions keep callbacks and metadata in JavaScript until assembly. `bind` stores a typed Zag
+props getter, `text` and `hidden` declare reactive content, `buildText` initializes generated
+content while preserving adopted content, `rows` declares a repeated part reconciled by stable
+item identity, `setup` defers component-specific initialization until the machine exists, and
+`ref` publishes final element references for positioning and scrolling. None of these become DOM
+attributes. A part marked `adopt="root"` uses the supplied root in enhance mode; `adopt="required"`
+requires the documented existing element during enhancement and creates it otherwise;
+`adopt="optional"` adopts the element when present and falls back to `generate`, which may omit the
+part entirely; every other part is generated. Adopted parts are matched among the parent's direct
+children by their owned class first, then by the declared `match` selector, so a nested component
+never fills this component's slots, and their tag is verified.
+
+Select uses optional adoption for its label: an existing label is always adopted and keeps its
+content, a generated label needs non-blank text, and no empty fallback label is created. When no
+label part exists, the trigger takes its accessible name from explicit text or from the adopted
+control's `aria-label`/`aria-labelledby`, and the bindings drop Zag's `aria-labelledby` reference
+instead of pointing it at a missing label id.
+
+Assembly is ordered so that descriptions stay inert and the machine never depends on a partial
+tree:
+
+1. validate the enhancement structure and read native data;
+2. resolve existing parts and create generated parts as detached nodes;
+3. construct the Zag controller from the final part references;
+4. install bindings, reactive declarations, repeated parts, and deferred setups;
+5. insert generated structure into adopted parents and start the machine.
+
+A failure while resolving parts rolls back created nodes and attribute changes, and failure while
+starting the machine tears the controller down. `destroy()` is idempotent and attempts every
+cleanup step even when one fails: it releases owned effects and bindings, removes generated nodes,
+restores captured attributes and classes, and clears the enhancement marker that prevents a second
+enhancement of the same root. Enhanced Select keeps the native control, its current options, and
+its live selection; only presentation attributes and owned classes are reversed. In development,
+live controllers are registered under a `globalThis` symbol so a replaced module instance can
+dispose controllers created by the previous one before re-enhancement.
 
 ## Component lifecycle and DOM ownership
 
@@ -70,6 +120,11 @@ back to `ownerDocument` for this Storybook and test case.
 - Structural `fui-*` classes are the stable anatomy used by setup code, enhancement, and consumer
   styling. Zag-owned `data-*` attributes describe behavior and state rather than duplicating anatomy.
 - Library-owned classes are single `fui-*` tokens; enhancement validates them before mutation.
+- Adopted parts are matched among direct children by owned class, then by the documented slot
+  selector, and carry their owned class afterwards. Select requires a `.fui-select` root and one
+  direct-child native `<select>`; a direct-child `<label>` is optional. Enhancement adds
+  `.fui-field-label` and `.fui-select-native-select` when they are missing and restores the
+  caller's class list on teardown.
 - Consumer classes are additive and are restored by enhanced controllers.
 - CSS is authored in Sass without `@layer` or `:where`, so selectors carry their natural
   specificity and cascade in import order. `src/styles/` holds one fragment stylesheet per
@@ -133,6 +188,13 @@ complete. Independent selections also share a tag for identical pairs; removing 
 removes every identity it represents. With value grouping enabled, removal retains the
 existing whole-value-group policy. Typed input text is preserved.
 
+Select reads its enhancement items and initial selection from the native options, including
+disabled options and `selected`, and never treats authored `.fui-select-item` markup as input.
+It reconciles authored options only when items are supplied explicitly or when the collection
+changes, and it does not observe arbitrary external DOM edits after enhancement. Flat option
+lists are the supported enhancement structure. Its anatomy renders the popup rows and the native
+options from the same collection.
+
 A shared reactive renderer owns keyed rows, groups, and Zag binding cleanup. Retained rows
 keep their child nodes and bindings when the item and its presentation are unchanged.
 The shared collection projection follows `collection.group()` so custom group ordering
@@ -141,7 +203,9 @@ its full collection. Combobox derives a filtered collection for both Zag and the
 rows; its native options and selected tags always derive from the full collection.
 Replacing a full collection reconciles native options and removes missing selected values.
 Filtering never prunes selections. Reset restores only initial values that still exist.
-Enhanced controls restore original option nodes, groups, text, and attributes on teardown.
+Enhanced Combobox controls restore original option nodes, groups, text, and attributes on
+teardown. Enhanced Select keeps the current options, including collection changes, and preserves
+surviving option identities; it restores only the attributes and classes enhancement added.
 
 `shared/native-select.ts` owns collection-to-option reconciliation, pruning removed values,
 native value reads/writes, event echo suppression, focus forwarding, and reset pruning.
@@ -159,14 +223,19 @@ Select and Combobox retain one real `<select>` as the submitted control. Checkbo
 values, and browser validation.
 
 Each form control renders its own visible label and description directly inside its root.
-Select delegates its native `<select>` to Zag through `getHiddenSelectProps()`:
+Select adopts the caller's `<select>` and coordinates its `id`, the label association, and the
+trigger label with `ids.hiddenSelect`, then delegates the element to Zag through
+`getHiddenSelectProps()`:
 
 - machine changes rewrite the selected options and emit one internal bubbling `change`;
 - native `input`/`change` update the machine unless tagged internal, so there is no event echo;
 - `form.reset()` restores the machine's initial value, which is then written back to the options;
 - the closest fieldset drives the observable disabled state;
 - native focus is forwarded to the visible trigger;
-- teardown restores enhanced attributes while preserving the current value.
+- teardown restores enhanced attributes while preserving the current value and options.
+
+Select represents an empty native selection with `selectedIndex = -1` instead of generating a
+placeholder option, so enhancement never adds options the author did not write.
 
 Combobox mirrors that exact protocol around its own native `<select>` because Zag's combobox machine
 owns no hidden select; the filter input stays nameless and submits nothing.
@@ -177,16 +246,16 @@ same invariant; component files retain only their Zag-specific mapping.
 
 ## Implemented components
 
-| Component   | Zag primitive         | Existing markup                                        | Native form | Notable behavior                                                                                   |
-| ----------- | --------------------- | ------------------------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------- |
-| Select      | `@zag-js/select`      | Root and native `<select>`; optional label/description | Yes         | Generated control/popup                                                                            |
-| Combobox    | `@zag-js/combobox`    | One native `<select>`                                  | Yes         | Filtering, removable multiple-value tags                                                           |
-| Checkbox    | `@zag-js/checkbox`    | One checkbox input                                     | Yes         | Checked and indeterminate states                                                                   |
-| Collapsible | `@zag-js/collapsible` | Complete trigger, indicator, and content anatomy       | No          | Native button semantics; optional collapsed dimensions                                             |
-| Tooltip     | `@zag-js/tooltip`     | Existing trigger/title                                 | No          | Restores the native `title` on teardown                                                            |
-| Dialog      | `@zag-js/dialog`      | Content part, external `triggerSelector`               | No          | Generated backdrop, positioner, close control; triggers bound by selector, never owned             |
-| Drawer      | `@zag-js/drawer`      | Content part, external `triggerSelector`               | No          | Logical swipe direction, snap points, grabber, swipe area; triggers bound by selector, never owned |
-| Toast       | `@zag-js/toast`       | Existing empty region                                  | No          | Group service, child machines, public toast store                                                  |
+| Component   | Zag primitive         | Existing markup                                          | Native form | Notable behavior                                                                                   |
+| ----------- | --------------------- | -------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| Select      | `@zag-js/select`      | `.fui-select` root, label, native `<select>` and options | Yes         | Anatomy-authored control/popup; native options are the enhancement input                           |
+| Combobox    | `@zag-js/combobox`    | One native `<select>`                                    | Yes         | Filtering, removable multiple-value tags                                                           |
+| Checkbox    | `@zag-js/checkbox`    | One checkbox input                                       | Yes         | Checked and indeterminate states                                                                   |
+| Collapsible | `@zag-js/collapsible` | Complete trigger, indicator, and content anatomy         | No          | Native button semantics; optional collapsed dimensions                                             |
+| Tooltip     | `@zag-js/tooltip`     | Existing trigger/title                                   | No          | Restores the native `title` on teardown                                                            |
+| Dialog      | `@zag-js/dialog`      | Content part, external `triggerSelector`                 | No          | Generated backdrop, positioner, close control; triggers bound by selector, never owned             |
+| Drawer      | `@zag-js/drawer`      | Content part, external `triggerSelector`                 | No          | Logical swipe direction, snap points, grabber, swipe area; triggers bound by selector, never owned |
+| Toast       | `@zag-js/toast`       | Existing empty region                                    | No          | Group service, child machines, public toast store                                                  |
 
 ## Testing and publication boundaries
 

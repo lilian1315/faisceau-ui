@@ -11,11 +11,22 @@ Le monorepo contient deux bibliothèques publiées sous un nom non scopé sur np
 
 - `faisceau-zag` : pont générique entre une machine
   Zag, les valeurs réactives Faisceau et des éléments DOM. Il gère le cycle de vie, les mises à
-  jour et l'application réactive des props Zag.
+  jour et l'application réactive des props Zag. Son sous-chemin `faisceau-zag/anatomy` fournit le
+  runtime JSX et l'assembleur d'anatomies décrites de façon inerte.
 - `faisceau-ui` sur npm : composants, markup et styles. Il
   utilise le pont précédent et une machine Zag dédiée pour chaque composant lorsqu'elle existe.
+  Select est le premier composant dont l'anatomie est décrite en TSX une seule fois pour `create*`
+  et `enhance*` ; les autres conservent pour l'instant leur construction impérative.
 
 Le package privé `storybook` documente les variantes construites et enhancées.
+
+L'anatomie de Select vit dans `src/select/anatomy.tsx` avec
+`/** @jsxImportSource faisceau-zag/anatomy */`. Ce runtime transforme le TSX en description
+inspectable : classes, métadonnées d'adoption, getters `bind` typés, texte réactif `text`/`hidden`,
+contenu initial `buildText`, lignes répétées `rows`, hooks `setup` différés et références `ref`.
+Aucun callback n'est exécuté pendant la description, et aucune métadonnée ne devient un attribut
+DOM. L'assembleur choisit l'élément final de chaque partie, monte les enfants autour des parties
+adoptées, installe les bindings puis démarre la machine.
 
 ## Installation
 
@@ -40,7 +51,7 @@ Chaque composant est également disponible depuis son sous-chemin, par exemple
 `faisceau-ui/select`, `faisceau-ui/collapsible`, `faisceau-ui/dialog` ou
 `faisceau-ui/toast`.
 
-Pour utiliser directement le pont de bas niveau :
+Pour utiliser directement le pont de bas niveau (y compris son runtime d'anatomie) :
 
 ```bash
 pnpm add faisceau-zag @zag-js/vanilla faisceau
@@ -74,7 +85,9 @@ select.mount(document.querySelector('#app')!)
 ```
 
 Chaque item est un objet `{ value, label, disabled? }`. `items` accepte aussi un getter suivi
-par Faisceau : ses changements republient la liste comme `setItems()`. Les options suivent Zag
+par Faisceau : ses changements republient la liste comme `setItems()`. `label` est facultatif et
+accepte `null` : un texte vide ou blanc ne génère aucun label, tandis qu'un label issu du markup
+enhancé est toujours adopté. Les options suivent Zag
 `2.0.0-next.4` : `multiple`, `defaultValue`, `value`, `onValueChange`, `disabled`, `readOnly`,
 `required`, `invalid`, `deselectable`, `loopFocus`, `closeOnSelect` et `positioning`.
 
@@ -204,8 +217,10 @@ sélectionnés ; retirer une pastille fusionnée retire les identifiants qu'elle
 Le rendu conserve les lignes et options natives encore présentes par leur valeur, actualise
 les libellés et groupes, et retire les sélections absentes de la nouvelle collection.
 Le filtrage de Combobox dérive une collection de résultats sans retirer les options du
-`<select>` natif ni les sélections. `destroy()` restaure les options et groupes d'origine
-en mode enhancement, en conservant la valeur courante lorsqu'elle existe dans ce markup.
+`<select>` natif ni les sélections. En mode enhancement, `destroy()` de Combobox restaure les
+options et groupes d'origine en conservant la valeur courante lorsqu'elle existe dans ce markup ;
+Select conserve au contraire les options courantes et ne restaure que les attributs qu'il a
+modifiés.
 La propriété `collection` et la méthode `setCollection()` sont remplacées par cette API unique.
 
 ## Groupes
@@ -291,21 +306,22 @@ form.addEventListener('submit', (event) => {
 ## Améliorer un markup existant
 
 Les fonctions `enhanceSelect`, `enhanceCombobox` et `enhanceCheckbox` adoptent un markup
-existant minimal. Les classes `fui-*` constituent le contrat d'anatomie et doivent être présentes
-avant l'appel. Le contrôle natif reste dans le document et conserve la soumission, la validation et
-le reset du formulaire.
+existant minimal. Les classes `fui-*` restent le contrat d'anatomie : elles doivent être présentes
+avant l'appel pour Combobox et Checkbox, et Select ajoute les siennes aux éléments natifs qu'il
+adopte puis les restaure à la destruction. Le contrôle natif reste dans le document et conserve la
+soumission, la validation et le reset du formulaire.
 
 ### Select existant
 
 ```html
 <form id="settings">
   <div class="fui-select" id="mode-select">
-    <label class="fui-field-label">Mode d'affichage</label>
-    <button type="button" class="fui-select-trigger">Choisir un mode</button>
-    <ul class="fui-select-list">
-      <li class="fui-select-item" data-value="simple">Simple</li>
-      <li class="fui-select-item" data-value="expert">Expert</li>
-    </ul>
+    <label for="display-mode">Mode d'affichage</label>
+    <select id="display-mode" name="display-mode">
+      <option value="simple">Simple</option>
+      <option value="expert" selected>Expert</option>
+      <option value="legacy" disabled>Historique</option>
+    </select>
   </div>
 </form>
 ```
@@ -314,16 +330,31 @@ le reset du formulaire.
 import { enhanceSelect } from 'faisceau-ui'
 
 const select = enhanceSelect(document.querySelector<HTMLDivElement>('#mode-select')!, {
-  name: 'display-mode',
   required: true,
 })
 ```
 
-Seuls le conteneur `.fui-select` et un bouton `.fui-select-trigger` sont requis. La liste
-`.fui-select-list` et ses lignes `.fui-select-item[data-value]` fournissent les items quand
-`items` est omis ; `data-disabled` est reconnu. Les parties manquantes (valeur, indicateur,
-positioner, contenu, `<select>` natif caché pour les formulaires) sont générées. La destruction
-retire les éléments générés, replace la liste et restaure le markup initial.
+Le markup requis est strict : un conteneur `.fui-select` et un `<select>` natif en enfant direct,
+avec un `<label>` direct facultatif. La structure est validée avant toute mutation ; plusieurs
+labels, plusieurs contrôles natifs, un `<select>` imbriqué, un label qui référence un autre
+contrôle ou un label en double sont refusés. Les items, la sélection initiale et les options
+désactivées sont lus dans les options natives — les lignes `<li>` d'un ancien markup ne servent
+jamais d'entrée. La structure d'options prise en charge est une liste plate ; les options
+existantes ne sont réécrites qu'au démarrage si `items` est fourni explicitement, ou lorsque la
+collection change via `setItems()`.
+
+`enhanceSelect` ajoute les classes `.fui-field-label` et `.fui-select-native-select` et reprend
+l'`id`/`name`/`required`/`disabled`/`multiple` du contrôle adopté, ce qui garde `FormData`, la
+validation native et `form.reset()` opérationnels. Un label existant est toujours adopté et
+conserve son contenu ; aucun label vide n'est généré. Sans label, le trigger conserve un nom
+accessible explicite ou celui du contrôle natif (`aria-label`/`aria-labelledby`), et aucun renvoi
+vers un label absent n'est créé.
+
+L'identité du conteneur, du label, du `<select>` et des options survivantes est préservée : seule
+l'interface visuelle (valeur, indicateur, bouton d'effacement optionnel, positioner, contenu,
+popup, lignes d'items) est générée. À la destruction, la valeur courante et les options courantes
+— y compris celles ajoutées par `setItems()` — restent en place ; les attributs et classes ajoutés
+par l'amélioration sont restaurés.
 
 ### Combobox existante
 

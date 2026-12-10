@@ -124,27 +124,19 @@ export const Enhance: Story = {
       eyebrow: 'enhanceSelect',
       title: 'Adopt existing markup',
       description:
-        'A trigger button and a list are enough. Missing parts are generated; destroy restores the original markup.',
+        'A .fui-select root, a label and a native <select> are enough. Items and the initial selection come from the options; destroy keeps the live value and options.',
     })
-    const root = (
-      <div class="fui-select" style={{ width: '320px' }}>
-        <label class="fui-field-label">Country</label>
-        <button type="button" class="fui-select-trigger">
-          Pick a country
-        </button>
-        <ul class="fui-select-list">
-          <li class="fui-select-item" data-value="ng">
-            Nigeria
-          </li>
-          <li class="fui-select-item" data-value="jp">
-            Japan
-          </li>
-          <li class="fui-select-item" data-value="kr" data-disabled>
-            Korea
-          </li>
-        </ul>
-      </div>
-    ) as HTMLElement
+    const root = document.createElement('div')
+    root.className = 'fui-select'
+    root.style.width = '320px'
+    root.innerHTML = `
+      <label for="enhance-country">Country</label>
+      <select id="enhance-country" name="country">
+        <option value="ng">Nigeria</option>
+        <option value="jp" selected>Japan</option>
+        <option value="kr" disabled>Korea</option>
+      </select>
+    `
     const source = root.outerHTML
     story.canvas.append(root)
     const controller = enhanceSelect(root, {

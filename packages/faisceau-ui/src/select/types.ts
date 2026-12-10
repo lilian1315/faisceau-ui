@@ -27,8 +27,11 @@ export interface SelectProps extends Omit<
   placeholder?: string
   /** Renders a clear button inside the trigger. @default false */
   clearable?: boolean
-  /** Text of the generated field label. Ignored when the markup already has one. */
-  label?: string
+  /**
+   * Text of a generated field label. Existing enhancement labels are always adopted and keep
+   * their content; a blank, empty, or `null` value never generates an empty label.
+   */
+  label?: string | null
 }
 
 /** Enhancement options. Items come from the markup when omitted. */

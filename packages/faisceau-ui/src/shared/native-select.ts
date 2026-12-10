@@ -1,7 +1,13 @@
 import { isInternalChangeEvent, markAsInternalChangeEvent } from '@zag-js/dom-query'
 import { effect, untracked } from 'faisceau'
 import { collectionItems, type FuiCollection } from './collection.ts'
-import { getOptionId, reconcileNativeSelectOptions } from './native-options.ts'
+import {
+  getOptionId,
+  reconcileNativeSelectOptions,
+  type NativeEmptySelection,
+} from './native-options.ts'
+
+export type { NativeEmptySelection }
 
 export function readValue(native: HTMLSelectElement): string[] {
   return [
@@ -20,7 +26,7 @@ export function readValue(native: HTMLSelectElement): string[] {
 export function writeValue(
   native: HTMLSelectElement,
   value: readonly string[],
-  empty: 'placeholder' | 'none' = 'placeholder',
+  empty: NativeEmptySelection = 'placeholder',
 ): void {
   if (empty === 'none' && !native.multiple && value.length === 0) {
     native.selectedIndex = -1
@@ -100,6 +106,7 @@ interface NativeCollectionState {
 export function syncNativeCollection(
   options: NativeCollectionState & {
     placeholder: string
+    empty?: NativeEmptySelection
     writeValue(value: string[]): void
     onValueRemoved?(): void
   },
@@ -114,7 +121,12 @@ export function syncNativeCollection(
     untracked(() => {
       const previous = options.getValue()
       const next = previous.filter((value) => source.has(value))
-      reconcileNativeSelectOptions(options.native, collectionItems(source), options.placeholder)
+      reconcileNativeSelectOptions(
+        options.native,
+        collectionItems(source),
+        options.placeholder,
+        options.empty ?? 'placeholder',
+      )
       options.writeValue(next)
       if (next.length !== previous.length) {
         options.setValue(next)

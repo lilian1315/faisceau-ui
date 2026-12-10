@@ -1,7 +1,7 @@
 import { expectTypeOf, it } from 'vite-plus/test'
 import * as select from '@zag-js/select'
 import { createSelect, enhanceSelect } from './select.tsx'
-import type { SelectApi, SelectController, SelectItem } from './types.ts'
+import type { SelectApi, SelectController, SelectItem, SelectProps } from './types.ts'
 
 it('creates a controller with a typed Zag api', () => {
   const items: SelectItem[] = [{ value: 'fr', label: 'France' }]
@@ -29,10 +29,16 @@ it('keeps the Zag Select vocabulary on callbacks', () => {
   })
 })
 
-it('enhances existing markup with optional items', () => {
+it('enhances existing markup with optional items and a nullable label', () => {
   const root = document.createElement('div')
   const controller: SelectController = enhanceSelect(root)
   expectTypeOf(controller.started).toEqualTypeOf<boolean>()
+  expectTypeOf<SelectProps['label']>().toEqualTypeOf<string | null | undefined>()
+
+  enhanceSelect(root, { label: null })
+  enhanceSelect(root, { label: undefined })
+  createSelect({ items: [{ value: 'fr', label: 'France' }], label: null })
+  createSelect({ items: [{ value: 'fr', label: 'France' }], label: 'Country' })
 })
 
 it('accepts reactive item sources', () => {
