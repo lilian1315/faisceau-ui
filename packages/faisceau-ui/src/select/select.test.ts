@@ -426,6 +426,58 @@ describe('Select enhancement', () => {
     expect(label.hasAttribute('data-scope')).toBe(false)
   })
 
+  it('keeps a multiple selection on teardown', async () => {
+    const root = mountRoot(`
+      <label for="countries">Countries</label>
+      <select id="countries" name="countries" multiple>
+        <option value="fr" selected>France</option>
+        <option value="be" selected>Belgium</option>
+        <option value="ch">Switzerland</option>
+      </select>
+    `)
+    const nativeSelect = root.querySelector('select')!
+    const options = [...nativeSelect.options]
+    const controller = enhanceSelect(root)
+
+    controller.api.get().setValue(['be', 'ch'])
+    controller.setItems([
+      { value: 'be', label: 'Belgium' },
+      { value: 'ch', label: 'Switzerland' },
+      { value: 'lu', label: 'Luxembourg' },
+    ])
+    await flushMachine()
+    controller.destroy()
+
+    expect([...nativeSelect.selectedOptions].map((option) => option.value)).toEqual(['be', 'ch'])
+    expect(nativeSelect.options[0]).toBe(options[1])
+    expect(nativeSelect.querySelector('option[value="lu"]')).not.toBeNull()
+    expect(nativeSelect.hasAttribute('multiple')).toBe(true)
+  })
+
+  it('keeps a value set in the same tick as an item change', async () => {
+    const before = mountRoot()
+    const beforeController = track(enhanceSelect(before))
+    beforeController.api.get().setValue(['fr'])
+    beforeController.setItems([
+      { value: 'fr', label: 'France' },
+      { value: 'lu', label: 'Luxembourg' },
+    ])
+
+    const after = mountRoot()
+    const afterController = track(enhanceSelect(after))
+    afterController.setItems([
+      { value: 'fr', label: 'France' },
+      { value: 'lu', label: 'Luxembourg' },
+    ])
+    afterController.api.get().setValue(['lu'])
+    await flushMachine()
+
+    expect(beforeController.api.get().value).toEqual(['fr'])
+    expect(before.querySelector('select')!.value).toBe('fr')
+    expect(afterController.api.get().value).toEqual(['lu'])
+    expect(after.querySelector('select')!.value).toBe('lu')
+  })
+
   it('guards duplicate enhancement and allows re-enhancement after teardown', () => {
     const root = mountRoot()
     const first = track(enhanceSelect(root))

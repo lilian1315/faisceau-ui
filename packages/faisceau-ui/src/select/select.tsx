@@ -2,16 +2,26 @@ import '../styles/base.scss'
 import '../styles/select.scss'
 
 import * as select from '@zag-js/select'
-import { effect, signal } from 'faisceau'
+import { effect, signal, untracked } from 'faisceau'
 import { createZagMachine } from 'faisceau-zag'
-import { createAnatomy, type AnatomyTools } from 'faisceau-zag/anatomy'
+import {
+  createAnatomy,
+  createDisposer,
+  discardCleanup,
+  type AnatomyTools,
+} from 'faisceau-zag/anatomy'
 import { collection as zagCollection, collectionItems } from '../shared/collection.ts'
 import { getLookupRoot } from '../shared/dom.ts'
 import { createId } from '../shared/id.ts'
 import { getItemId, normalizeItems, type FuiItem } from '../shared/items.ts'
-import { readNativeItems, reconcileNativeSelectOptions } from '../shared/native-options.ts'
+import {
+  getOptionId,
+  readNativeItems,
+  reconcileNativeSelectOptions,
+} from '../shared/native-options.ts'
 import {
   bindNativeEvents,
+  readNativeFormProps,
   readValue,
   syncNativeCollection,
   trackCollectionReset,
@@ -63,14 +73,6 @@ function hotScope(): Set<SelectController> | undefined {
   return scope[HOT_CONTROLLERS]
 }
 
-function discardCleanup(cleanup: () => void): void {
-  try {
-    cleanup()
-  } catch {
-    return
-  }
-}
-
 export function createSelect(props: SelectProps): SelectController {
   return factory(undefined, props)
 }
@@ -120,20 +122,19 @@ function factory(
   } = options
 
   let trigger: HTMLElement | undefined
+  const generateLabel = hasLabelText(label)
+  const hasLabel = structure?.label !== undefined || generateLabel
+  const naming = hasLabel ? undefined : structure?.nativeName
 
   const context: SelectAnatomyContext = {
     label,
-    generateLabel: hasLabelText(label),
+    generateLabel,
+    hasLabel,
+    naming,
     placeholder,
     clearable,
     items: () => collection.get().items,
     itemKey: getItemId,
-    hasLabel: () => anatomy.elements.label !== undefined,
-    triggerName: () => {
-      if (anatomy.elements.label !== undefined) return undefined
-      if (hasLabelText(label)) return { 'aria-label': label }
-      return structure?.nativeName
-    },
     setupNativeSelect: (element, tools) => setupNativeSelect(element as HTMLSelectElement, tools),
   }
 
@@ -162,19 +163,7 @@ function factory(
   const nativeId = structure?.nativeId
   const reconcileInitial = !enhanceMode || options.items !== undefined
   const formProps =
-    structure === undefined
-      ? {}
-      : {
-          name: options.name ?? (structure.nativeSelect.name || undefined),
-          form: options.form ?? structure.nativeSelect.getAttribute('form') ?? undefined,
-          disabled: options.disabled ?? structure.nativeSelect.disabled,
-          required: options.required ?? structure.nativeSelect.required,
-          autoComplete:
-            options.autoComplete ??
-            structure.nativeSelect.getAttribute('autocomplete') ??
-            undefined,
-          multiple: options.multiple ?? structure.nativeSelect.multiple,
-        }
+    structure === undefined ? {} : readNativeFormProps(structure.nativeSelect, options)
 
   const zag = createZagMachine(
     select.machine as unknown as select.Machine<SelectItem>,
@@ -200,20 +189,28 @@ function factory(
   try {
     anatomy.attach(zag)
   } catch (error) {
-    zag.destroy()
-    discardCleanup(anatomy.destroy)
-    stopItems()
+    discardCleanup(() => zag.destroy())
+    discardCleanup(() => anatomy.destroy())
+    discardCleanup(stopItems)
     throw error
+  }
+
+  function machineValue(): string[] {
+    const value: unknown = zag.service.context.get('value')
+    return Array.isArray(value) ? (value as string[]) : []
   }
 
   function setupNativeSelect(
     native: HTMLSelectElement,
     tools: AnatomyTools<SelectApi>,
   ): () => void {
+    // The connected API trails the machine context by a tick, so pruning and
+    // reset compare against the context instead of the last published value.
+    const getValue = machineValue
     const state = {
       native,
       getCollection: () => collection.get(),
-      getValue: () => tools.api.peek().value,
+      getValue,
       setValue: (value: string[]) => tools.api.peek().setValue(value),
       writeValue: (value: string[]) => writeValue(native, value, 'none'),
     }
@@ -221,14 +218,23 @@ function factory(
     if (reconcileInitial) {
       reconcileNativeSelectOptions(native, collectionItems(collection.peek()), placeholder, 'none')
     }
-    writeValue(native, tools.api.peek().value, 'none')
+    writeValue(native, getValue(), 'none')
 
     const stopEvents = bindNativeEvents({
       ...state,
       focus: () => trigger?.focus({ preventScroll: true }),
       normalize: (value) => value,
     })
-    const stopCollection = syncNativeCollection({ ...state, placeholder, empty: 'none' })
+    const stopCollection = syncNativeCollection({
+      ...state,
+      placeholder,
+      empty: 'none',
+      watchValue: (onValue) =>
+        effect(() => {
+          const value = zag.api.get().value
+          untracked(() => onValue(value))
+        }),
+    })
 
     return () => {
       stopCollection()
@@ -292,29 +298,29 @@ function factory(
       if (destroyed) return
       destroyed = true
 
-      const failures: unknown[] = []
-      const attempt = (step: () => void): void => {
-        try {
-          step()
-        } catch (error) {
-          failures.push(error)
-        }
-      }
-
-      attempt(() => liveControllers?.delete(controller))
-      attempt(stopReset)
-      attempt(stopNativeSync)
-      attempt(stopItems)
-      attempt(() => zag.destroy())
-      attempt(() => anatomy.destroy())
-
-      if (failures.length > 0) throw failures[0]
+      const liveValue = captureSelection(nativeSelect, machineValue())
+      const cleanup = createDisposer()
+      cleanup.add(() => liveControllers?.delete(controller))
+      cleanup.add(stopReset)
+      cleanup.add(stopNativeSync)
+      cleanup.add(stopItems)
+      cleanup.add(() => zag.destroy())
+      cleanup.add(() => anatomy.destroy())
+      cleanup.add(() => writeValue(nativeSelect, liveValue, 'none'))
+      cleanup.run()
     },
   }
 
   liveControllers?.add(controller)
   if (enhanceMode) controller.start()
   return controller
+}
+
+function captureSelection(native: HTMLSelectElement, pending: readonly string[]): string[] {
+  const current = readValue(native)
+  if (current.length > 0) return current
+  const known = new Set(Array.from(native.options, getOptionId))
+  return pending.filter((value) => known.has(value))
 }
 
 function hasLabelText(value: string | null | undefined): value is string {

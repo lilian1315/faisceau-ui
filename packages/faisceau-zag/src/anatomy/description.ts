@@ -9,6 +9,11 @@ export type AnatomyText<TApi> = (api: TApi) => string | number | null | undefine
 /** Reactive visibility owned by a described part. */
 export type AnatomyVisibility<TApi> = (api: TApi) => boolean
 
+/** Reactive attributes owned by a described part; `false`, `null` and `undefined` remove them. */
+export type AnatomyReactiveAttributes<TApi> = (
+  api: TApi,
+) => Readonly<Record<string, AnatomyAttributeValue>> | null | undefined
+
 /** A static attribute value; `false`, `null` and `undefined` are omitted. */
 export type AnatomyAttributeValue = string | number | boolean | null | undefined
 
@@ -55,6 +60,7 @@ export interface AnatomyElement<TApi = any> {
   readonly text: AnatomyText<TApi> | null
   readonly buildText: string | null
   readonly hidden: AnatomyVisibility<TApi> | null
+  readonly attrs: AnatomyReactiveAttributes<TApi> | null
   readonly setup: AnatomySetup<TApi> | null
   readonly rows: AnatomyRows<TApi> | null
   readonly children: readonly AnatomyNode<TApi>[]
@@ -105,6 +111,7 @@ export interface AnatomyProps<TApi = any> {
   text?: AnatomyText<TApi>
   buildText?: string
   hidden?: AnatomyVisibility<TApi>
+  attrs?: AnatomyReactiveAttributes<TApi>
   setup?: AnatomySetup<TApi>
   rows?: AnatomyRows<TApi>
   [attribute: string]: unknown

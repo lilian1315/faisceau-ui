@@ -209,7 +209,10 @@ surviving option identities; it restores only the attributes and classes enhance
 
 `shared/native-select.ts` owns collection-to-option reconciliation, pruning removed values,
 native value reads/writes, event echo suppression, focus forwarding, and reset pruning.
-Both components use that bridge. Select retains Zag's hidden-select notifications and reset;
+Both components use that bridge. Pruning runs against published machine values and re-checks the
+live value before applying, because a transition sent in the same tick is applied after the
+synchronous collection effect. Callers can therefore call `setValue()` and `setItems()` in either
+order without losing a value the replacement collection still contains. Select retains Zag's hidden-select notifications and reset;
 Combobox supplies the missing change notification and initial reset values. Both emit one
 native `input` followed by `change` for a visual selection. The native empty-selection
 representation is preserved per component (Select's placeholder, Combobox's unselected option set).

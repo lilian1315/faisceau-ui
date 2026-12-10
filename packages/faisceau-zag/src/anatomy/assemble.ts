@@ -8,6 +8,7 @@ import {
   type AnatomyRows,
   type AnatomyTools,
 } from './description.ts'
+import { createDisposer, discardCleanup, type Disposer } from './disposer.ts'
 
 const ENHANCED = Symbol.for('faisceau.anatomy.enhanced')
 
@@ -23,7 +24,7 @@ export interface AnatomyInstance<TApi> {
   readonly root: HTMLElement
   /** Final elements registered through `ref` metadata; omitted parts are absent. */
   readonly elements: Readonly<Record<string, HTMLElement>>
-  /** Install bindings, reactive content, repeated parts and setups from a controller. */
+  /** Install bindings, reactive declarations, repeated parts and setups from a controller. */
   attach(controller: ZagMachineController<any, TApi, any>): void
   /** Insert generated structure into adopted parents. */
   mount(): void
@@ -48,12 +49,10 @@ interface PendingInsertion {
   readonly anchor: Node | null
 }
 
-function discardRollbackError(rollback: () => void): void {
-  try {
-    rollback()
-  } catch {
-    return
-  }
+interface ResolutionMode {
+  /** Repeated parts never adopt, register refs, or nest further repeated parts. */
+  readonly adopt: boolean
+  readonly label: string
 }
 
 function fail(message: string): never {
@@ -85,12 +84,23 @@ function shouldGenerate(description: AnatomyElement): boolean {
   return description.generate !== false
 }
 
+/**
+ * Restores the caller's attributes without removing values that enhancement left untouched.
+ * Re-adding an unchanged `multiple` attribute would otherwise collapse a live multi-select.
+ */
 function snapshotAttributes(element: Element): () => void {
-  const captured = Array.from(element.attributes, ({ name, value }) => [name, value] as const)
+  const captured = new Map(
+    Array.from(element.attributes, ({ name, value }) => [name, value] as const),
+  )
 
   return () => {
-    for (const attribute of Array.from(element.attributes)) element.removeAttribute(attribute.name)
-    for (const [name, value] of captured) element.setAttribute(name, value)
+    for (const attribute of Array.from(element.attributes)) {
+      if (!captured.has(attribute.name)) element.removeAttribute(attribute.name)
+    }
+
+    for (const [name, value] of captured) {
+      if (element.getAttribute(name) !== value) element.setAttribute(name, value)
+    }
   }
 }
 
@@ -99,7 +109,7 @@ function snapshotChildren(element: Element): () => void {
   return () => element.replaceChildren(...nodes)
 }
 
-function writeStaticAttributes(
+function applyStaticAttributes(
   element: HTMLElement,
   description: AnatomyElement,
   ownerDocument: Document,
@@ -118,7 +128,7 @@ function writeStaticAttributes(
 
 function createElement(description: AnatomyElement, ownerDocument: Document): HTMLElement {
   const element = ownerDocument.createElement(description.tag) as HTMLElement
-  writeStaticAttributes(element, description, ownerDocument)
+  applyStaticAttributes(element, description, ownerDocument)
   return element
 }
 
@@ -129,6 +139,32 @@ function writeText(element: HTMLElement, value: string | number | null | undefin
   }
 
   element.textContent = String(value)
+}
+
+function writeAttributes(
+  element: HTMLElement,
+  applied: Set<string>,
+  next: Readonly<Record<string, string | number | boolean | null | undefined>> | null | undefined,
+): void {
+  const attributes = next ?? {}
+
+  for (const name of Array.from(applied)) {
+    if (name in attributes) continue
+    element.removeAttribute(name)
+    applied.delete(name)
+  }
+
+  for (const [name, value] of Object.entries(attributes)) {
+    if (value === null || value === undefined || value === false) {
+      if (!applied.has(name)) continue
+      element.removeAttribute(name)
+      applied.delete(name)
+      continue
+    }
+
+    element.setAttribute(name, value === true ? '' : String(value))
+    applied.add(name)
+  }
 }
 
 function assertTag(element: HTMLElement, description: AnatomyElement): void {
@@ -159,7 +195,7 @@ export function createAnatomy<TApi>(options: AnatomyOptions<TApi>): AnatomyInsta
   const restores: (() => void)[] = []
   const generated: HTMLElement[] = []
   const pending: PendingInsertion[] = []
-  const disposers: (() => void)[] = []
+  const disposers = createDisposer()
   const elements: Record<string, HTMLElement> = {}
 
   let claimedRoot: HTMLElement | null = null
@@ -245,12 +281,12 @@ export function createAnatomy<TApi>(options: AnatomyOptions<TApi>): AnatomyInsta
     description: AnatomyElement<TApi>,
     resolved: ResolvedElement<TApi>,
     adopted: boolean,
+    mode: ResolutionMode,
   ): ResolvedChild<TApi>[] {
-    const nodes = flattenNodes(description.children)
     const childNodes: Node[] = []
     const children: ResolvedChild<TApi>[] = []
 
-    for (const node of nodes) {
+    for (const node of flattenNodes(description.children)) {
       if (node.kind === 'text') {
         const text = ownerDocument.createTextNode(node.value)
         childNodes.push(text)
@@ -258,7 +294,7 @@ export function createAnatomy<TApi>(options: AnatomyOptions<TApi>): AnatomyInsta
         continue
       }
 
-      const child = resolveElement(node, resolved)
+      const child = resolveElement(node, resolved, mode)
       if (child === null) continue
 
       childNodes.push(child.element)
@@ -291,20 +327,29 @@ export function createAnatomy<TApi>(options: AnatomyOptions<TApi>): AnatomyInsta
   function resolveElement(
     description: AnatomyElement<TApi>,
     parent: ResolvedElement<TApi> | null,
+    mode: ResolutionMode,
   ): ResolvedElement<TApi> | null {
     const enhanced = suppliedRoot !== undefined
+    const isRoot = description.adopt === 'root'
     const optional = description.adopt === 'optional'
     const required = description.adopt === 'required'
-    const adoptable =
-      description.adopt !== 'root' && (optional || required) && enhanced && parent?.adopted === true
+
+    if (!mode.adopt) {
+      if (isRoot || optional || required) fail(`${mode.label} cannot adopt existing markup.`)
+      if (description.ref !== null) {
+        fail(`${mode.label} cannot register the ref "${description.ref}".`)
+      }
+      if (description.rows !== null) fail(`${mode.label} cannot declare nested repeated parts.`)
+    }
 
     let element: HTMLElement | null = null
     let adopted = false
 
-    if (description.adopt === 'root') {
+    if (isRoot) {
       if (parent !== null) fail('Only the anatomy root part may declare adopt="root".')
       element = claimRoot(description)
-    } else if (adoptable) {
+      adopted = suppliedRoot !== undefined
+    } else if (mode.adopt && (optional || required) && enhanced && parent?.adopted === true) {
       const candidates = adoptionCandidates(parent, description)
 
       if (candidates.length > 1) {
@@ -331,16 +376,16 @@ export function createAnatomy<TApi>(options: AnatomyOptions<TApi>): AnatomyInsta
     if (element === null && !shouldGenerate(description)) return null
 
     if (element === null) {
-      if (parent !== null && parent.adopted && enhanced) guardDuplicate(parent, description)
+      if (parent !== null && parent.adopted && mode.adopt) guardDuplicate(parent, description)
       element = createElement(description, ownerDocument)
-      if (parent === null || parent.adopted) generated.push(element)
+      if (mode.adopt && (parent === null || parent.adopted)) generated.push(element)
     }
 
     if (adopted) {
       for (const className of classesOf(description)) element.classList.add(className)
     }
 
-    registerRef(description, element)
+    if (mode.adopt) registerRef(description, element)
 
     const resolved: ResolvedElement<TApi> = {
       description,
@@ -348,34 +393,7 @@ export function createAnatomy<TApi>(options: AnatomyOptions<TApi>): AnatomyInsta
       adopted,
       children: [],
     }
-    resolved.children = resolveChildren(description, resolved, adopted)
-    return resolved
-  }
-
-  function resolveDetached(
-    description: AnatomyElement<TApi>,
-    label: string,
-  ): ResolvedElement<TApi> {
-    if (description.adopt !== null) fail(`${label} cannot adopt existing markup.`)
-    if (description.ref !== null) fail(`${label} cannot register the ref "${description.ref}".`)
-    if (description.rows !== null) fail(`${label} cannot declare nested repeated parts.`)
-
-    const element = createElement(description, ownerDocument)
-    const resolved: ResolvedElement<TApi> = { description, element, adopted: false, children: [] }
-
-    for (const node of flattenNodes(description.children)) {
-      if (node.kind === 'text') {
-        const text = ownerDocument.createTextNode(node.value)
-        resolved.children.push({ kind: 'text', node: text })
-        element.append(text)
-        continue
-      }
-
-      const child = resolveDetached(node, label)
-      resolved.children.push({ kind: 'element', resolved: child })
-      element.append(child.element)
-    }
-
+    resolved.children = resolveChildren(description, resolved, adopted, mode)
     return resolved
   }
 
@@ -383,7 +401,7 @@ export function createAnatomy<TApi>(options: AnatomyOptions<TApi>): AnatomyInsta
     list: HTMLElement,
     rows: AnatomyRows<TApi>,
     tools: AnatomyTools<TApi>,
-  ): () => void {
+  ): Disposer {
     interface RowEntry {
       element: HTMLElement
       item: unknown
@@ -391,117 +409,126 @@ export function createAnatomy<TApi>(options: AnatomyOptions<TApi>): AnatomyInsta
     }
 
     const entries = new Map<string, RowEntry>()
+    const rowMode: ResolutionMode = { adopt: false, label: 'A repeated part' }
 
     function attachRow(resolved: ResolvedElement<TApi>, element: HTMLElement): () => void {
-      const rowDisposers: (() => void)[] = []
+      const rowDisposers = createDisposer()
       attachResolved({ ...resolved, element }, tools, rowDisposers)
-      return () => {
-        for (const dispose of rowDisposers.splice(0)) dispose()
-      }
+      return () => rowDisposers.run()
     }
 
-    const stop = effect(() => {
-      const items = rows.items()
+    const disposer = createDisposer()
+    disposer.add(
+      effect(() => {
+        const items = rows.items()
 
-      untracked(() => {
-        const seen = new Set<string>()
-        const ordered: HTMLElement[] = []
+        untracked(() => {
+          const seen = new Set<string>()
+          const ordered: HTMLElement[] = []
 
-        for (const [index, item] of items.entries()) {
-          const key = rows.key(item)
-          if (seen.has(key)) fail(`Duplicate anatomy row key "${key}".`)
-          seen.add(key)
+          for (const [index, item] of items.entries()) {
+            const key = rows.key(item)
+            if (seen.has(key)) fail(`Duplicate anatomy row key "${key}".`)
+            seen.add(key)
 
-          const existing = entries.get(key)
-          if (existing && Object.is(existing.item, item)) {
-            ordered.push(existing.element)
-            continue
-          }
-
-          const description = rows.create(item, index)
-          if (!isAnatomyElement(description)) fail('A repeated part must describe one element.')
-          const resolved = resolveDetached(description, 'A repeated part')
-
-          let element = resolved.element
-
-          if (existing) {
-            existing.dispose()
-            element = existing.element
-            const classes = resolved.description.className
-            if (classes === null) element.removeAttribute('class')
-            else element.setAttribute('class', classes)
-            for (const [name, value] of Object.entries(resolved.description.attributes)) {
-              if (value === null || value === undefined || value === false) {
-                element.removeAttribute(name)
-                continue
-              }
-              element.setAttribute(name, value === true ? '' : String(value))
+            const existing = entries.get(key)
+            if (existing && Object.is(existing.item, item)) {
+              ordered.push(existing.element)
+              continue
             }
-            element.replaceChildren(...resolved.element.childNodes)
-            entries.set(key, { element, item, dispose: attachRow(resolved, element) })
-          } else {
-            entries.set(key, { element, item, dispose: attachRow(resolved, element) })
+
+            const description = rows.create(item, index)
+            if (!isAnatomyElement(description)) fail('A repeated part must describe one element.')
+            const resolved = resolveElement(description, null, rowMode)
+            if (resolved === null) fail('A repeated part must describe one element.')
+
+            let element = resolved.element
+
+            if (existing) {
+              existing.dispose()
+              element = existing.element
+              const classes = resolved.description.className
+              if (classes === null) element.removeAttribute('class')
+              else element.setAttribute('class', classes)
+              for (const [name, value] of Object.entries(resolved.description.attributes)) {
+                if (value === null || value === undefined || value === false) {
+                  element.removeAttribute(name)
+                  continue
+                }
+                element.setAttribute(name, value === true ? '' : String(value))
+              }
+              element.replaceChildren(...resolved.element.childNodes)
+              entries.set(key, { element, item, dispose: attachRow(resolved, element) })
+            } else {
+              entries.set(key, { element, item, dispose: attachRow(resolved, element) })
+            }
+
+            ordered.push(element)
           }
 
-          ordered.push(element)
-        }
+          for (const [key, entry] of entries) {
+            if (seen.has(key)) continue
+            entry.dispose()
+            entry.element.remove()
+            entries.delete(key)
+          }
 
-        for (const [key, entry] of entries) {
-          if (seen.has(key)) continue
-          entry.dispose()
-          entry.element.remove()
-          entries.delete(key)
-        }
-
-        list.replaceChildren(...ordered)
-      })
-    })
-
-    return () => {
-      stop()
+          list.replaceChildren(...ordered)
+        })
+      }),
+    )
+    disposer.add(() => {
       for (const entry of entries.values()) entry.dispose()
       entries.clear()
       list.replaceChildren()
-    }
+    })
+
+    return disposer
   }
 
   function attachResolved(
     target: ResolvedElement<TApi>,
     tools: AnatomyTools<TApi>,
-    sink: (() => void)[],
+    disposer: Disposer,
   ): void {
     const { description, element } = target
 
     if (description.bind !== null) {
       const bind = description.bind
-      sink.push(tools.bind(element, bind))
+      disposer.add(tools.bind(element, bind))
     }
 
     if (description.text !== null) {
       const read = description.text
-      sink.push(effect(() => writeText(element, read(tools.api.get()))))
+      disposer.add(effect(() => writeText(element, read(tools.api.get()))))
     }
 
     if (description.hidden !== null) {
       const read = description.hidden
-      sink.push(
+      disposer.add(
         effect(() => {
           element.hidden = read(tools.api.get())
         }),
       )
     }
 
+    if (description.attrs !== null) {
+      const read = description.attrs
+      const applied = new Set<string>()
+      disposer.add(effect(() => writeAttributes(element, applied, read(tools.api.get()))))
+    }
+
     if (description.setup !== null) {
-      const dispose = description.setup(element, tools)
-      if (dispose !== undefined) sink.push(dispose)
+      disposer.add(description.setup(element, tools))
     }
 
     if (description.rows !== null) {
-      sink.push(attachRows(element, description.rows, tools))
+      const rows = attachRows(element, description.rows, tools)
+      disposer.add(() => rows.run())
     }
 
     for (const child of target.children) {
-      if (child.kind === 'element') attachResolved(child.resolved, tools, sink)
+      if (child.kind === 'element') attachResolved(child.resolved, tools, disposer)
     }
   }
 
@@ -518,29 +545,21 @@ export function createAnatomy<TApi>(options: AnatomyOptions<TApi>): AnatomyInsta
     if (destroyed) return
     destroyed = true
 
-    const failures: unknown[] = []
-    const attempt = (step: () => void): void => {
-      try {
-        step()
-      } catch (error) {
-        failures.push(error)
-      }
-    }
-
-    for (const dispose of disposers.splice(0)) attempt(dispose)
-    pending.length = 0
-    for (const element of generated.splice(0)) attempt(() => element.remove())
-    for (const restore of restores.splice(0).reverse()) attempt(restore)
-
-    if (claimedRoot !== null) {
+    disposers.add(() => {
+      pending.length = 0
+    })
+    disposers.add(() => {
+      for (const element of generated.splice(0)) element.remove()
+    })
+    disposers.add(() => {
+      for (const restore of restores.splice(0).reverse()) restore()
+    })
+    disposers.add(() => {
       const root = claimedRoot
       claimedRoot = null
-      attempt(() => {
-        delete (root as unknown as Record<symbol, boolean>)[ENHANCED]
-      })
-    }
-
-    if (failures.length > 0) throw failures[0]
+      if (root !== null) delete (root as unknown as Record<symbol, boolean>)[ENHANCED]
+    })
+    disposers.run()
   }
 
   function attach(controller: ZagMachineController<any, TApi, any>): void {
@@ -557,11 +576,14 @@ export function createAnatomy<TApi>(options: AnatomyOptions<TApi>): AnatomyInsta
   }
 
   try {
-    const resolved = resolveElement(rootDescription, null)
+    const resolved = resolveElement(rootDescription, null, {
+      adopt: true,
+      label: 'The anatomy root',
+    })
     if (resolved === null) fail('The anatomy root part cannot be omitted.')
     resolvedRoot = resolved
   } catch (error) {
-    discardRollbackError(destroy)
+    discardCleanup(destroy)
     throw error
   }
 

@@ -5,7 +5,7 @@ import { trackPopupWidth } from '../shared/popup-width.ts'
 import { createElement as h } from '@lilian1315/create-element'
 import * as combobox from '@zag-js/combobox'
 import { markAsInternalChangeEvent, trackFieldsetDisabled } from '@zag-js/dom-query'
-import { computed, batch, effect, signal, type Reactive } from 'faisceau'
+import { computed, batch, effect, signal, untracked, type Reactive } from 'faisceau'
 import { createZagMachine } from 'faisceau-zag'
 
 import type { ComboboxController, ComboboxProps, EnhanceComboboxProps } from './types.ts'
@@ -338,6 +338,11 @@ function factory(
     ...nativeState,
     placeholder: placeholder ?? '',
     onValueRemoved: notifyNativeChange,
+    watchValue: (onValue) =>
+      effect(() => {
+        const value = zag.api.get().value
+        untracked(() => onValue(value))
+      }),
   })
   let stopReset = () => {}
   let stopWidth = () => {}

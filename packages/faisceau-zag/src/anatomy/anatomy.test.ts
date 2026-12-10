@@ -122,6 +122,85 @@ describe('anatomy assembly', () => {
     enhanced.destroy()
   })
 
+  it('resolves required and optional parts inside the supplied root', () => {
+    const root = document.createElement('div')
+    root.className = 'root'
+    root.innerHTML = '<input class="control" value="kept">'
+    document.body.append(root)
+    const control = root.querySelector('input')!
+    const before = control.outerHTML
+
+    const anatomy = createAnatomy({
+      description: jsx('div', {
+        class: 'root',
+        adopt: 'root',
+        children: [
+          jsx('label', { class: 'label', adopt: 'optional', ref: 'label' }),
+          jsx('div', { class: 'chrome' }),
+          jsx('input', { class: 'control', adopt: 'required', ref: 'control' }),
+        ],
+      }),
+      root,
+    })
+    anatomy.mount()
+
+    expect(anatomy.root).toBe(root)
+    expect(anatomy.elements.control).toBe(control)
+    expect(anatomy.elements.label).toBeUndefined()
+    expect(root.querySelector('.chrome')).not.toBeNull()
+    expect(control.value).toBe('kept')
+
+    anatomy.destroy()
+
+    expect(root.querySelector('.chrome')).toBeNull()
+    expect(root.querySelector('input')).toBe(control)
+    expect(control.outerHTML).toBe(before)
+  })
+
+  it('reconciles reactive attributes and removes stale ones', () => {
+    const root = document.createElement('div')
+    root.className = 'root'
+    document.body.append(root)
+
+    const description = jsx('div', {
+      class: 'root',
+      adopt: 'root',
+      children: [
+        jsx('span', {
+          class: 'value',
+          ref: 'value',
+          attrs: (api: { empty?: boolean; count: number }) => ({
+            'data-empty': api.empty === true,
+            'data-count': api.count,
+            'aria-hidden': api.empty === true ? 'true' : null,
+          }),
+        }),
+      ],
+    })
+
+    const { controller, api } = fakeController<{ empty?: boolean; count: number }>({ count: 2 })
+    const anatomy = createAnatomy<{ empty?: boolean; count: number }>({ description, root })
+    anatomy.attach(controller)
+    anatomy.mount()
+
+    const value = anatomy.elements.value
+    expect(value.getAttribute('data-count')).toBe('2')
+    expect(value.hasAttribute('data-empty')).toBe(false)
+    expect(value.hasAttribute('aria-hidden')).toBe(false)
+
+    api.set({ empty: true, count: 3 })
+    expect(value.getAttribute('data-empty')).toBe('')
+    expect(value.getAttribute('aria-hidden')).toBe('true')
+    expect(value.getAttribute('data-count')).toBe('3')
+
+    api.set({ count: 3 })
+    expect(value.hasAttribute('data-empty')).toBe(false)
+    expect(value.hasAttribute('aria-hidden')).toBe(false)
+
+    anatomy.destroy()
+    expect(value.hasAttribute('data-count')).toBe(false)
+  })
+
   it('validates required parts before mutating the adopted root', () => {
     const root = document.createElement('div')
     root.className = 'root'

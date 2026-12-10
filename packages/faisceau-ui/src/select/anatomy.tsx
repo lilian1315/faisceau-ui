@@ -1,5 +1,6 @@
 /** @jsxImportSource faisceau-zag/anatomy */
 import { effect } from 'faisceau'
+import type { ZagDomProps } from 'faisceau-zag'
 import type { AnatomyElement, AnatomySetup } from 'faisceau-zag/anatomy'
 import type { FuiItem } from '../shared/items.ts'
 import type { SelectApi } from './types.ts'
@@ -13,18 +14,37 @@ export type SelectTriggerName = Record<string, string> | undefined
 export interface SelectAnatomyContext {
   readonly label: string | null | undefined
   readonly generateLabel: boolean
+  readonly hasLabel: boolean
+  readonly naming: SelectTriggerName
   readonly placeholder: string
   readonly clearable: boolean
   readonly items: () => readonly FuiItem[]
   readonly itemKey: (item: FuiItem) => string
-  readonly hasLabel: () => boolean
-  readonly triggerName: () => SelectTriggerName
   readonly setupNativeSelect: AnatomySetup<SelectApi>
 }
 
+/**
+ * The native control owns submission, so Zag's hidden-select props are spread on it — except the
+ * selection, which the native bridge writes by option identity, and except a label reference the
+ * anatomy does not render.
+ */
+export function hiddenSelectProps(
+  api: SelectApi,
+  hasLabel: boolean,
+  naming: SelectTriggerName,
+): ZagDomProps {
+  const { defaultValue: _defaultValue, ...attributes } = api.getHiddenSelectProps()
+  const { value: _value, ...rest } = attributes as typeof attributes & { value?: unknown }
+
+  if (hasLabel) return rest
+
+  const { 'aria-labelledby': _labelledBy, ...unnamed } = rest
+  return naming === undefined ? unnamed : { ...unnamed, ...naming }
+}
+
 function NativeSelect(props: {
-  hasLabel: () => boolean
-  naming: () => SelectTriggerName
+  hasLabel: boolean
+  naming: SelectTriggerName
   setup: AnatomySetup<SelectApi>
 }) {
   return (
@@ -33,14 +53,7 @@ function NativeSelect(props: {
       adopt="required"
       match="select"
       ref="nativeSelect"
-      bind={(api: SelectApi) => {
-        const { defaultValue: _defaultValue, ...attributes } = api.getHiddenSelectProps()
-        if (props.hasLabel()) return attributes
-
-        const { 'aria-labelledby': _labelledBy, 'aria-label': _ariaLabel, ...unnamed } = attributes
-        const naming = props.naming()
-        return naming === undefined ? unnamed : { ...unnamed, ...naming }
-      }}
+      bind={(api: SelectApi) => hiddenSelectProps(api, props.hasLabel, props.naming)}
       setup={props.setup}
     />
   )
@@ -66,15 +79,14 @@ export function selectAnatomy(context: SelectAnatomyContext): AnatomyElement<Sel
           ref="trigger"
           bind={(api: SelectApi) => {
             const triggerProps = api.getTriggerProps()
-            if (context.hasLabel()) return triggerProps
+            if (context.hasLabel) return triggerProps
 
             const {
               'aria-labelledby': _labelledBy,
               'aria-label': _ariaLabel,
               ...unnamed
             } = triggerProps
-            const naming = context.triggerName()
-            return naming === undefined ? unnamed : { ...unnamed, ...naming }
+            return context.naming === undefined ? unnamed : { ...unnamed, ...context.naming }
           }}
         >
           <span
@@ -84,11 +96,7 @@ export function selectAnatomy(context: SelectAnatomyContext): AnatomyElement<Sel
             text={(api: SelectApi) =>
               api.hasSelectedItems ? api.valueAsString : context.placeholder
             }
-            setup={(element, tools) =>
-              effect(() => {
-                element.toggleAttribute('data-placeholder-shown', !tools.api.get().hasSelectedItems)
-              })
-            }
+            attrs={(api: SelectApi) => ({ 'data-placeholder-shown': !api.hasSelectedItems })}
           />
         </button>
 
@@ -140,7 +148,7 @@ export function selectAnatomy(context: SelectAnatomyContext): AnatomyElement<Sel
 
       <NativeSelect
         hasLabel={context.hasLabel}
-        naming={context.triggerName}
+        naming={context.naming}
         setup={context.setupNativeSelect}
       />
     </div>
