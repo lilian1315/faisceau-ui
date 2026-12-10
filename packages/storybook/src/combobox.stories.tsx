@@ -1,9 +1,7 @@
 import { combobox, createCombobox, enhanceCombobox, type ComboboxProps } from 'faisceau-ui'
-import { build } from '@lilian1315/create-element/faisceau/virtual/dom'
 import type { Meta, StoryObj } from '@storybook/html-vite'
 
 import { createStoryShell, trackController } from './story.tsx'
-import { createElement as h } from '@lilian1315/create-element/faisceau'
 
 type ComboboxStoryArgs = ComboboxProps
 
@@ -70,7 +68,7 @@ export const create: Story = {
       eyebrow: 'createCombobox',
       title: 'Construction programmatique',
     })
-    const host = h('div')
+    const host = (<div />) as HTMLElement
     story.canvas.append(host)
     const controller = createCombobox({
       ...args,
@@ -104,7 +102,7 @@ export const enhance: Story = {
       eyebrow: 'enhanceCombobox',
       title: 'Progressive enhancement',
     })
-    const root = build<'div'>(
+    const root = (
       <div class="fui-combobox">
         <label class="fui-field-label">Ville</label>
         <select class="fui-combobox-native-select" name="city">
@@ -123,8 +121,8 @@ export const enhance: Story = {
             </option>
           </optgroup>
         </select>
-      </div>,
-    )
+      </div>
+    ) as HTMLDivElement
 
     const source = root.outerHTML
 
@@ -184,14 +182,14 @@ export const DynamicCollection: Story = {
         items: combobox.collection({ items: cities.slice(0, 3) }),
       })
       .mount(story.canvas)
-    const refresh = build<'button'>(
+    const refresh = (
       <button
         type="button"
         onclick={() => controller.setItems(combobox.collection({ items: [...cities] }))}
       >
         Charger toutes les villes
-      </button>,
-    )
+      </button>
+    ) as HTMLButtonElement
     story.canvas.prepend(refresh)
     trackController(story.root, controller)
     story.setSource(`import * as combobox from 'faisceau-ui/combobox'

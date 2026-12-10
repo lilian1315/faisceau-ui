@@ -19,15 +19,24 @@ Use `packages/faisceau-ui/src/<component>/` with:
 
 - `types.ts` for Zag-derived public options, connected API, and controller types;
 - `<component>.ts` for setup and lifecycle;
+- `anatomy.tsx` when one declarative tree serves both ownership paths;
 - `markup.ts` when construction is large enough to benefit from separation;
 - `index.ts` for the public subpath;
 - `<component>.test.ts` for browser behavior.
 
-Build DOM with `h` from `@lilian1315/create-element`. Give structural nodes one stable
-`fui-*` class; these classes are both the public anatomy and the enhancement lookup contract. Reserve
-`data-*` attributes for Zag behavior/state or actual application data. Render icons as
-`fui-icon` mask spans referencing the vendored Lucide SVGs in `src/icons/` instead of
-embedding custom SVG.
+Prefer the anatomy-first form for components that offer `create*` and `enhance*`. Author the tree
+in TSX under `/** @jsxImportSource faisceau-zag/anatomy */`; JSX then produces an inert description
+of tags, classes, adoption metadata, typed `bind` getters, reactive `text`/`hidden` declarations,
+`buildText`, repeated `rows`, deferred `setup` hooks, and `ref` names. Callbacks stay unevaluated
+until assembly, so the anatomy never needs the machine to describe itself. Keep component-specific
+behavior, native-form synchronization, and public options in the component module, and pass them
+into the anatomy through a small context object. Components that build DOM immediately keep the
+`@lilian1315/create-element/faisceau` runtime.
+
+Give structural nodes one stable `fui-*` class; these classes are both the public anatomy and the
+enhancement lookup contract. Reserve `data-*` attributes for Zag behavior/state or actual
+application data. Render icons as `fui-icon` mask spans referencing the vendored Lucide SVGs in
+`src/icons/` instead of embedding custom SVG.
 
 Bind every Zag prop getter before starting the machine. Supply the shared `getLookupRoot(root)`
 callback as `getRootNode` so detached Storybook trees work. Keep generated ids under the shared
@@ -56,6 +65,17 @@ For `enhance*`:
 
 If the two paths share an invariant, put it behind one setup function rather than maintaining two
 behaviors.
+
+With an anatomy, the assembler owns the steps that are easy to get wrong: resolve every required
+part before creating or inserting anything, create generated parts detached, choose the final
+element per slot, assemble declared children around adopted siblings, install bindings and repeated
+parts only once the controller exists, and insert the generated structure just before `start()`.
+Roll back created nodes and attribute changes when initialization fails, make `destroy()`
+idempotent, and reject a second enhancement of the same root. Adopt native parts by owned class
+and documented position, then add their owned classes and restore the caller's class list on
+teardown. Optional parts combine `adopt="optional"` with `generate` so an existing element is
+never suppressed and an absent one is only created when the component has real content for it;
+never emit an empty placeholder label.
 
 ## 4. Preserve native forms when applicable
 
@@ -90,9 +110,7 @@ Update all of these surfaces together:
 1. `packages/faisceau-ui/src/index.ts`
 2. `packages/faisceau-ui/package.json` exports and dependencies (JS subpaths; no per-component CSS exports)
 3. `packages/faisceau-ui/vite.config.ts` pack entries
-4. `packages/published-smoke/published-smoke.test.ts` runtime imports
-5. `packages/published-smoke/published-smoke.test-d.ts` declaration imports
-6. the user-facing README
+4. the user-facing README
 
 When a new declaration subpath is referenced before it has been built, refresh package artifacts
 with `vp run -r build` before running the complete validation.
@@ -106,6 +124,8 @@ Use imports from `vite-plus/test`. Browser tests should cover:
 - accessible roles, labels, state, and focus;
 - controlled callbacks or public Zag API updates;
 - enhancement and exact teardown restoration;
+- the anatomy engine itself: inert descriptions, required-part validation, adopted-node identity,
+  keyed reconciliation, and rollback;
 - native form behavior when applicable;
 - regressions unique to the primitive, such as popup positioning, timers, gestures, or child
   machines.
@@ -121,6 +141,5 @@ configuration rather than passing typecheck flags on the command line.
 4. Confirm generated failure screenshots and build output are not accidentally staged.
 5. Inspect `git diff` for unrelated changes and stale exports.
 
-The component is ready for handoff only when the full command succeeds, the built public entry is
-verified by `published-smoke`, the npm manifest passes Publint, and
-create/enhance teardown ownership is covered by tests.
+The component is ready for handoff only when the full command succeeds, the npm manifest passes
+Publint, and create/enhance teardown ownership is covered by tests.

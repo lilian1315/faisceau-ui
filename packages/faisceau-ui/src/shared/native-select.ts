@@ -1,7 +1,37 @@
 import { isInternalChangeEvent, markAsInternalChangeEvent } from '@zag-js/dom-query'
 import { effect, untracked } from 'faisceau'
 import { collectionItems, type FuiCollection } from './collection.ts'
-import { getOptionId, reconcileNativeSelectOptions } from './native-options.ts'
+import {
+  getOptionId,
+  reconcileNativeSelectOptions,
+  type NativeEmptySelection,
+} from './native-options.ts'
+
+export type { NativeEmptySelection }
+
+/** Form props an adopted native control contributes when the caller leaves them unspecified. */
+export interface NativeFormProps {
+  name: string | undefined
+  form: string | undefined
+  disabled: boolean | undefined
+  required: boolean | undefined
+  autoComplete: string | undefined
+  multiple: boolean | undefined
+}
+
+export function readNativeFormProps(
+  native: HTMLSelectElement,
+  options: Partial<NativeFormProps>,
+): NativeFormProps {
+  return {
+    name: options.name ?? (native.name || undefined),
+    form: options.form ?? native.getAttribute('form') ?? undefined,
+    disabled: options.disabled ?? native.disabled,
+    required: options.required ?? native.required,
+    autoComplete: options.autoComplete ?? native.getAttribute('autocomplete') ?? undefined,
+    multiple: options.multiple ?? native.multiple,
+  }
+}
 
 export function readValue(native: HTMLSelectElement): string[] {
   return [
@@ -20,7 +50,7 @@ export function readValue(native: HTMLSelectElement): string[] {
 export function writeValue(
   native: HTMLSelectElement,
   value: readonly string[],
-  empty: 'placeholder' | 'none' = 'placeholder',
+  empty: NativeEmptySelection = 'placeholder',
 ): void {
   if (empty === 'none' && !native.multiple && value.length === 0) {
     native.selectedIndex = -1
@@ -96,32 +126,68 @@ interface NativeCollectionState {
   setValue(value: string[]): void
 }
 
-/** Reconcile the authoritative collection, then prune only removed selections. */
+/**
+ * Reconcile the authoritative collection, then prune only removed selections.
+ *
+ * Pruning runs on published values rather than inside the collection effect: a
+ * machine transition sent in the same tick is applied after that effect, so the
+ * value read there can still be the pre-transition one.
+ */
 export function syncNativeCollection(
   options: NativeCollectionState & {
     placeholder: string
+    empty?: NativeEmptySelection
     writeValue(value: string[]): void
     onValueRemoved?(): void
+    watchValue?(onValue: (value: string[]) => void): () => void
   },
 ): () => void {
+  const prune = (value: string[]): void => {
+    const next = value.filter((entry) => options.getCollection().has(entry))
+    options.writeValue(next)
+    if (next.length !== value.length) {
+      options.setValue(next)
+      options.onValueRemoved?.()
+    }
+  }
+
+  let active = true
+  let scheduled = 0
+  const pruneWhenSettled = (value: string[]): void => {
+    const run = ++scheduled
+    queueMicrotask(() => {
+      if (!active || run !== scheduled) return
+      untracked(() => {
+        // A transition sent in the same tick lands after this value was
+        // published. Skip the prune when the machine moved on; the newer value
+        // schedules its own pass.
+        if (!sameValues(options.getValue(), value)) return
+        prune(value)
+      })
+    })
+  }
+
   let initial = true
-  return effect(() => {
+  const stopCollection = effect(() => {
     const source = options.getCollection()
     if (initial) {
       initial = false
       return
     }
-    untracked(() => {
-      const previous = options.getValue()
-      const next = previous.filter((value) => source.has(value))
-      reconcileNativeSelectOptions(options.native, collectionItems(source), options.placeholder)
-      options.writeValue(next)
-      if (next.length !== previous.length) {
-        options.setValue(next)
-        options.onValueRemoved?.()
-      }
-    })
+    reconcileNativeSelectOptions(
+      options.native,
+      collectionItems(source),
+      options.placeholder,
+      options.empty ?? 'placeholder',
+    )
+    if (options.watchValue === undefined) prune(options.getValue())
   })
+
+  const stopValue = options.watchValue?.((value) => pruneWhenSettled(value)) ?? (() => {})
+  return () => {
+    stopValue()
+    stopCollection()
+  }
 }
 
 /** After reset, keep only defaults that still exist in the full collection. */

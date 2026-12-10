@@ -3,6 +3,12 @@ import { defineConfig } from 'vite-plus'
 import { fileURLToPath } from 'node:url'
 
 const adapterSource = fileURLToPath(new URL('../faisceau-zag/src/index.ts', import.meta.url))
+const anatomySource = fileURLToPath(
+  new URL('../faisceau-zag/src/anatomy/index.ts', import.meta.url),
+)
+const anatomyRuntimeSource = fileURLToPath(
+  new URL('../faisceau-zag/src/anatomy/jsx-runtime.ts', import.meta.url),
+)
 
 export default defineConfig({
   pack: {
@@ -29,7 +35,11 @@ export default defineConfig({
     publint: true,
   },
   test: {
-    alias: [{ find: /^faisceau-zag$/, replacement: adapterSource }],
+    alias: [
+      { find: /^faisceau-zag$/, replacement: adapterSource },
+      { find: /^faisceau-zag\/anatomy$/, replacement: anatomySource },
+      { find: /^faisceau-zag\/anatomy\/jsx-runtime$/, replacement: anatomyRuntimeSource },
+    ],
     browser: {
       enabled: true,
       headless: true,
@@ -37,5 +47,9 @@ export default defineConfig({
       provider: playwright({ launchOptions: { channel: 'chromium' } }),
     },
     include: ['src/**/*.test.ts'],
+    typecheck: {
+      enabled: true,
+      include: ['src/**/*.test-d.ts'],
+    },
   },
 })

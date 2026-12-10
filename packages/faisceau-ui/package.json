@@ -58,6 +58,7 @@
     "playwright": "catalog:",
     "publint": "catalog:",
     "sass-embedded": "catalog:",
+    "typescript": "catalog:",
     "vitest": "catalog:"
   }
 }

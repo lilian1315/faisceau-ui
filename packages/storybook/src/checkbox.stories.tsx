@@ -1,9 +1,7 @@
 import { createCheckbox, enhanceCheckbox, type CheckboxProps } from 'faisceau-ui'
-import { build } from '@lilian1315/create-element/faisceau/virtual/dom'
 import type { Meta, StoryObj } from '@storybook/html-vite'
 
 import { createStoryShell, trackController } from './story.tsx'
-import { createElement as h } from '@lilian1315/create-element/faisceau'
 
 type CheckboxStoryArgs = CheckboxProps
 
@@ -50,7 +48,7 @@ export const create: Story = {
       eyebrow: 'createCheckbox',
       title: 'Construction programmatique',
     })
-    const host = h('div')
+    const host = (<div />) as HTMLElement
     story.canvas.append(host)
     const controller = createCheckbox({
       ...args,
@@ -79,12 +77,12 @@ export const enhance: Story = {
       eyebrow: 'enhanceCheckbox',
       title: 'Progressive enhancement',
     })
-    const root = build<'label'>(
+    const root = (
       <label class="fui-checkbox">
         <input type="checkbox" class="fui-checkbox-input" checked />
         <span class="fui-field-label">Recevoir les nouveautés</span>
-      </label>,
-    )
+      </label>
+    ) as HTMLLabelElement
 
     const source = root.outerHTML
 

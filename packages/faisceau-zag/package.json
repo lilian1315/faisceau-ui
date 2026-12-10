@@ -14,6 +14,9 @@
   "sideEffects": false,
   "exports": {
     ".": "./dist/index.mjs",
+    "./anatomy": "./dist/anatomy/index.mjs",
+    "./anatomy/jsx-runtime": "./dist/anatomy/jsx-runtime.mjs",
+    "./anatomy/jsx-dev-runtime": "./dist/anatomy/jsx-runtime.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {

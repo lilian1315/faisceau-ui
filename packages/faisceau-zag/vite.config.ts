@@ -4,9 +4,9 @@ import { defineConfig } from 'vite-plus'
 export default defineConfig({
   pack: {
     dts: true,
+    entry: ['src/index.ts', 'src/anatomy/index.ts', 'src/anatomy/jsx-runtime.ts'],
     format: ['esm'],
     sourcemap: true,
-    exports: true,
     publint: true,
   },
   test: {

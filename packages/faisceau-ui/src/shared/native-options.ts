@@ -2,11 +2,19 @@ import { createElement as h } from '@lilian1315/create-element'
 import { getItemId, type FuiItem } from './items.ts'
 import { groupOptions } from './item-groups.ts'
 
-/** Reconciles native options by identity while preserving submitted values and retained nodes. */
+/** How a native select represents an empty selection. */
+export type NativeEmptySelection = 'placeholder' | 'none'
+
+/**
+ * Reconciles native options by identity while preserving submitted values and retained nodes.
+ * `empty: 'none'` leaves the authored option set untouched and lets the caller clear the
+ * selection with `selectedIndex = -1`.
+ */
 export function reconcileNativeSelectOptions(
   select: HTMLSelectElement,
   items: readonly FuiItem[],
   placeholder: string,
+  empty: NativeEmptySelection = 'placeholder',
 ): void {
   const selected = new Set(getNativeSelectValue(select))
   const placeholderOption = findPlaceholderOption(select)
@@ -15,7 +23,8 @@ export function reconcileNativeSelectOptions(
     if (option !== placeholderOption && !existing.has(getOptionId(option)))
       existing.set(getOptionId(option), option)
   }
-  const empty = select.multiple ? null : (placeholderOption ?? new Option(placeholder, ''))
+  const emptyOption =
+    empty === 'none' || select.multiple ? null : (placeholderOption ?? new Option(placeholder, ''))
   const options = items.map((item) => {
     const key = getItemId(item)
     const option = existing.get(key) ?? new Option()
@@ -29,14 +38,14 @@ export function reconcileNativeSelectOptions(
     else delete option.dataset.description
     return option
   })
-  if (empty) {
-    empty.textContent = placeholder
-    empty.dataset.placeholder = ''
-    empty.hidden = true
-    empty.selected = selected.size === 0
+  if (emptyOption) {
+    emptyOption.textContent = placeholder
+    emptyOption.dataset.placeholder = ''
+    emptyOption.hidden = true
+    emptyOption.selected = selected.size === 0
   }
   const grouped = groupOptions(items, options)
-  select.replaceChildren(...(empty ? [empty, ...grouped] : grouped))
+  select.replaceChildren(...(emptyOption ? [emptyOption, ...grouped] : grouped))
 }
 
 /** Returns selected values, excluding only the explicitly-marked placeholder option. */

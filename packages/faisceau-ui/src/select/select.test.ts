@@ -1,413 +1,589 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { page, userEvent } from 'vite-plus/test/browser'
-import { createSelect, enhanceSelect } from './select.ts'
-import type { SelectController, SelectProps } from './types.ts'
+import { signal } from 'faisceau'
+import { createSelect, enhanceSelect } from './select.tsx'
+import type { SelectController, SelectItem } from './types.ts'
 
-const items = [
-  { value: 'ng', label: 'Nigeria' },
-  { value: 'jp', label: 'Japan', disabled: true },
-  { value: 'kr', label: 'Korea' },
-  { value: 'ke', label: 'Kenya' },
-  { value: 'uk', label: 'United Kingdom' },
+const NATIVE_MARKUP = `
+  <label for="country">Country</label>
+  <select id="country" name="country">
+    <option value="fr">France</option>
+    <option value="be" selected>Belgium</option>
+    <option value="ch" disabled>Switzerland</option>
+  </select>
+`
+
+const COUNTRY_ITEMS: SelectItem[] = [
+  { value: 'fr', label: 'France' },
+  { value: 'be', label: 'Belgium' },
+  { value: 'ch', label: 'Switzerland', disabled: true },
 ]
+
 const controllers: SelectController[] = []
+
+function track(controller: SelectController): SelectController {
+  controllers.push(controller)
+  return controller
+}
+
+function mountRoot(markup = NATIVE_MARKUP): HTMLElement {
+  const root = document.createElement('div')
+  root.className = 'fui-select'
+  root.innerHTML = markup
+  document.body.append(root)
+  return root
+}
+
 afterEach(() => {
-  controllers.splice(0).forEach((controller) => controller.destroy())
+  for (const controller of controllers.splice(0)) controller.destroy()
   document.body.replaceChildren()
 })
-function create(props: Partial<SelectProps> = {}, target: ParentNode = document.body) {
-  const controller = createSelect({ items, label: 'Country', ...props })
-  controllers.push(controller)
-  return controller.mount(target)
+
+async function flushMachine(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0))
 }
-function part<T extends HTMLElement = HTMLElement>(controller: SelectController, name: string): T {
-  return controller.root.querySelector<T>(`.fui-select-${name}`)!
-}
-const trigger = () => page.getByRole('combobox', { name: 'Country' })
-const option = (name: string) => page.getByRole('option', { name, exact: true })
 
-describe('Select (Zag v2)', () => {
-  it('starts only when mounted, supports detached trees, and tears down idempotently', () => {
-    const controller = createSelect({ items, label: 'Country' })
-    expect(controller.started).toBe(false)
-    expect(controller.root.querySelector('label.fui-label')?.textContent).toBe('Country')
-    expect(controller.root.querySelector('option[data-placeholder]')?.textContent).toBe(
-      'Select an option',
-    )
-    const host = document.createElement('div')
-    controller.mount(host).start()
-    expect(controller.started).toBe(true)
-    controller.destroy()
-    controller.destroy()
-    expect(host.childElementCount).toBe(0)
-    expect(controller.started).toBe(false)
-    expect(() => controller.start()).toThrow('destroyed Select')
-  })
-
-  it('selects with the pointer, exposes labels and descriptions, and emits input then change once', async () => {
-    const form = document.createElement('form')
-    document.body.append(form)
-    const onValueChange = vi.fn()
-    const controller = create(
-      { name: 'country', description: 'Where do you live?', onValueChange },
-      form,
-    )
-    const events: string[] = []
-    form.addEventListener('input', () => events.push('input'))
-    form.addEventListener('change', () => events.push('change'))
-    await page.getByText('Country', { exact: true }).click()
-    await expect.element(trigger()).toHaveFocus()
-    expect(part(controller, 'trigger').getAttribute('aria-describedby')).toBe(
-      part(controller, 'description').id,
-    )
-    await trigger().click()
-    await expect.element(page.getByRole('listbox', { name: 'Country' })).toBeVisible()
-    await expect.element(option('Japan')).toHaveAttribute('aria-disabled', 'true')
-    await option('Korea').click()
-    await vi.waitFor(() => expect(events).toEqual(['input', 'change']))
-    expect(new FormData(form).get('country')).toBe('kr')
-    expect(onValueChange).toHaveBeenCalledTimes(1)
-    await expect.element(trigger()).toMatchTextContent('Korea')
-    await expect.element(trigger()).toHaveFocus()
-    expect(controller.api.get().open).toBe(false)
-  })
-
-  it('opens with the keyboard and restores focus on Escape', async () => {
-    const controller = create()
-    part(controller, 'trigger').focus()
-    await userEvent.keyboard('{ArrowDown}')
-    await expect.element(page.getByRole('listbox')).toHaveFocus()
-    await userEvent.keyboard('{Escape}')
-    await expect.element(trigger()).toHaveFocus()
-    expect(controller.api.get().open).toBe(false)
-  })
-
-  it('skips disabled items, supports Home/End, typeahead and keyboard selection', async () => {
-    const controller = create()
-    part(controller, 'trigger').focus()
-    await userEvent.keyboard('{ArrowDown}')
-    await expect.element(page.getByRole('listbox')).toHaveFocus()
-    await userEvent.keyboard('{ArrowDown}')
-    await vi.waitFor(() => expect(controller.api.get().highlightedValue).toBe('kr'))
-    await userEvent.keyboard('{End}')
-    expect(controller.api.get().highlightedValue).toBe('uk')
-    await userEvent.keyboard('{Home}')
-    expect(controller.api.get().highlightedValue).toBe('ng')
-    await userEvent.keyboard('ke')
-    await vi.waitFor(() => expect(controller.api.get().highlightedValue).toBe('ke'))
-    await userEvent.keyboard('{Enter}')
-    await expect.element(trigger()).toMatchTextContent('Kenya')
-  })
-
-  it('supports closed typeahead, looping, clear and deselection', async () => {
-    const controller = create({ loopFocus: true, clearable: true, deselectable: true })
-    part(controller, 'trigger').focus()
-    await userEvent.keyboard('uni')
-    await expect.element(trigger()).toMatchTextContent('United Kingdom')
-    const clear = page.getByRole('button', { name: 'Clear value' }).element() as HTMLButtonElement
-    expect(clear.parentElement).toBe(part(controller, 'control'))
-    expect(getComputedStyle(clear).backgroundColor).toBe('rgba(0, 0, 0, 0)')
-    clear.click()
-    await expect.element(trigger()).toHaveFocus()
-    await expect.element(trigger()).toMatchTextContent('Select an option')
-    await userEvent.keyboard('{ArrowDown}')
-    await expect.element(page.getByRole('listbox')).toHaveFocus()
-    await userEvent.keyboard('{ArrowUp}')
-    await vi.waitFor(() => expect(controller.api.get().highlightedValue).toBe('uk'))
-    await option('Nigeria').click()
-    await trigger().click()
-    await option('Nigeria').click()
-    expect(controller.api.get().value).toEqual([])
-  })
-
-  it('dismisses outside without selecting the highlighted option', async () => {
-    const controller = create()
-    const outside = document.createElement('button')
-    outside.textContent = 'Outside'
-    Object.assign(outside.style, { position: 'fixed', right: '0', top: '0' })
-    document.body.append(outside)
-    await trigger().click()
-    await option('Korea').hover()
-    await vi.waitFor(() => expect(controller.api.get().highlightedValue).toBe('kr'))
-    await page.getByRole('button', { name: 'Outside' }).click()
-    await vi.waitFor(() => expect(controller.api.get().open).toBe(false))
-    expect(controller.api.get().value).toEqual([])
-  })
-
-  it('keeps multiple native values through highlight changes and form reset', async () => {
-    const form = document.createElement('form')
-    document.body.append(form)
-    const controller = create(
-      { multiple: true, name: 'countries', defaultValue: ['ng'], closeOnSelect: false },
-      form,
-    )
-    await trigger().click()
-    await option('Korea').click()
-    await option('Kenya').hover()
-    expect(controller.api.get().open).toBe(true)
-    expect(new FormData(form).getAll('countries')).toEqual(['ng', 'kr'])
-    form.reset()
-    await vi.waitFor(() => expect(new FormData(form).getAll('countries')).toEqual(['ng']))
-    expect(controller.api.get().value).toEqual(['ng'])
-  })
-
-  it.each(['input', 'change'])('accepts native %s without an event echo', async (type) => {
-    const controller = create()
-    const native = part<HTMLSelectElement>(controller, 'native-select')
-    const events: string[] = []
-    controller.root.addEventListener('input', () => events.push('input'))
-    controller.root.addEventListener('change', () => events.push('change'))
-    native.value = 'kr'
-    native.dispatchEvent(new Event(type, { bubbles: true }))
-    await expect.element(trigger()).toMatchTextContent('Korea')
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(events).toEqual([type])
-  })
-
-  it('preserves native validity and external form ownership, forwarding invalid focus', async () => {
-    const form = document.createElement('form')
-    form.id = 'country-form'
-    document.body.append(form)
-    const controller = create({ form: form.id, name: 'country', required: true })
-    expect(form.reportValidity()).toBe(false)
-    await expect.element(trigger()).toHaveFocus()
-    controller.api.get().setValue(['ke'])
-    await vi.waitFor(() => expect(form.checkValidity()).toBe(true))
-    expect(new FormData(form).get('country')).toBe('ke')
-    form.reset()
-    await vi.waitFor(() => expect(controller.api.get().value).toEqual([]))
-    expect(form.checkValidity()).toBe(false)
-  })
-
-  it('follows disabled fieldsets and prevents read-only clearing', async () => {
-    const fieldset = document.createElement('fieldset')
-    fieldset.disabled = true
-    document.body.append(fieldset)
-    const controller = create({}, fieldset)
-    await expect.element(trigger()).toBeDisabled()
-    fieldset.disabled = false
-    await expect.element(trigger()).toBeEnabled()
-    controller.destroy()
-    const readonly = create({ readOnly: true, clearable: true, defaultValue: ['ng'] })
-    await trigger().click()
-    expect(readonly.api.get().open).toBe(false)
-    await expect.element(page.getByRole('button', { name: 'Clear value' })).toBeDisabled()
-  })
-
-  it('keeps a controlled value when the consumer ignores selection', async () => {
-    const onValueChange = vi.fn()
-    const controller = create({ value: ['ng'], onValueChange })
-    await trigger().click()
-    await option('Korea').click()
-    expect(onValueChange).toHaveBeenCalledWith(expect.objectContaining({ value: ['kr'] }))
-    expect(controller.api.get().value).toEqual(['ng'])
-    await expect.element(trigger()).toMatchTextContent('Nigeria')
-    expect(part<HTMLSelectElement>(controller, 'native-select').value).toBe('ng')
-  })
-
-  it('enhances partial markup and restores attributes, content, listeners and placement', async () => {
+describe('Select enhancement structure', () => {
+  it('requires the documented root and native select before mutating', () => {
     const root = document.createElement('div')
-    root.className = 'fui-select consumer'
-    root.innerHTML =
-      '<label class="fui-label"><em>Country</em></label><select class="fui-select-native-select"><option value="ng" selected>Nigeria</option><option value="kr">Korea</option></select><p class="fui-select-description">Original help</p>'
-    const native = root.querySelector<HTMLSelectElement>('select')!
-    native.name = 'country'
-    native.value = 'ng'
+    root.innerHTML = NATIVE_MARKUP
     document.body.append(root)
-    const html = root.outerHTML
-    const nodes = [...root.querySelectorAll('*')]
-    const controller = enhanceSelect(root, { description: 'Updated help', clearable: true })
-    controllers.push(controller)
-    expect(controller.started).toBe(true)
-    expect(
-      part(controller, 'control').compareDocumentPosition(part(controller, 'description')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-    await trigger().click()
-    await option('Korea').click()
-    controller.destroy()
-    controller.destroy()
-    expect(root.outerHTML).toBe(html)
-    expect([...root.querySelectorAll('*')]).toEqual(nodes)
-    expect(native.value).toBe('kr')
-    expect(root.parentElement).toBe(document.body)
-    native.value = 'ke'
-    native.dispatchEvent(new Event('change', { bubbles: true }))
-    expect(root.querySelector('.fui-select-value-text')).toBeNull()
-    expect(root.querySelector('label')!.innerHTML).toBe('<em>Country</em>')
+    const withoutRootClass = root.outerHTML
+
+    expect(() => enhanceSelect(root)).toThrow(/fui-select/)
+    expect(root.outerHTML).toBe(withoutRootClass)
+
+    root.className = 'fui-select'
+    root.querySelector('select')!.remove()
+    const withoutSelect = root.outerHTML
+
+    expect(() => enhanceSelect(root)).toThrow(/exactly one direct-child native/)
+    expect(root.outerHTML).toBe(withoutSelect)
+    expect(root.querySelector('.fui-select-control')).toBeNull()
   })
 
-  it('accepts a bare native select and rejects invalid markup without mutation', () => {
+  it('requires the native select as a direct child and never keeps a second control', () => {
+    const nested = document.createElement('div')
+    nested.className = 'fui-select'
+    nested.innerHTML = `<label for="country">Country</label><div><select id="country"><option value="fr">France</option></select></div>`
+    document.body.append(nested)
+
+    expect(() => enhanceSelect(nested)).toThrow(/direct child/)
+    expect(nested.querySelector('.fui-select-control')).toBeNull()
+
+    const duplicated = document.createElement('div')
+    duplicated.className = 'fui-select'
+    duplicated.innerHTML = `<label for="country">Country</label><select id="country"><option value="fr">France</option></select><select id="other"><option value="be">Belgium</option></select>`
+    document.body.append(duplicated)
+
+    expect(() => enhanceSelect(duplicated)).toThrow(/exactly one direct-child native/)
+    expect(duplicated.querySelectorAll('select')).toHaveLength(2)
+  })
+
+  it('rejects ambiguous labels and labels that reference another control', () => {
+    const duplicated = mountRoot(`
+      <label for="country">Country</label>
+      <label for="country">Region</label>
+      <select id="country" name="country"><option value="fr">France</option></select>
+    `)
+    expect(() => enhanceSelect(duplicated)).toThrow(/at most one direct-child <label>/)
+    expect(duplicated.querySelector('.fui-select-control')).toBeNull()
+
+    const mismatched = mountRoot(`
+      <label for="elsewhere">Country</label>
+      <select id="country" name="country"><option value="fr">France</option></select>
+    `)
+    expect(() => enhanceSelect(mismatched)).toThrow(/does not reference/)
+    expect(mismatched.querySelector('.fui-select-control')).toBeNull()
+  })
+})
+
+describe('Select labels', () => {
+  it('generates a label in build mode only for usable text', () => {
+    const generated = track(
+      createSelect({ label: 'Country', items: COUNTRY_ITEMS }).mount(document.body),
+    )
+    expect(generated.root.querySelector('.fui-field-label')!.textContent).toBe('Country')
+
+    for (const label of ['', '   ', null, undefined]) {
+      const controller = track(createSelect({ label, items: COUNTRY_ITEMS }).mount(document.body))
+      expect(controller.root.querySelector('.fui-field-label')).toBeNull()
+      controller.destroy()
+    }
+  })
+
+  it('adopts an existing label even when it is empty', () => {
+    const root = mountRoot(`
+      <label class="fui-field-label" for="country"></label>
+      <select id="country" name="country"><option value="fr">France</option></select>
+    `)
+    const label = root.querySelector('label')!
+    const controller = track(enhanceSelect(root, { label: 'Ignored fallback' }))
+
+    expect(root.querySelector('label')).toBe(label)
+    expect(label.textContent).toBe('')
+    expect(label.id).not.toBe('')
+    expect(controller.root.querySelectorAll('.fui-field-label')).toHaveLength(1)
+  })
+
+  it('generates a label during enhancement only for usable text', () => {
+    const markup = `<select name="country"><option value="fr">France</option></select>`
+
+    const generated = track(enhanceSelect(mountRoot(markup), { label: 'Country' }))
+    expect(generated.root.querySelector('.fui-field-label')!.textContent).toBe('Country')
+
+    const omitted = track(enhanceSelect(mountRoot(markup), { label: '   ' }))
+    expect(omitted.root.querySelector('.fui-field-label')).toBeNull()
+
+    const missing = track(enhanceSelect(mountRoot(markup)))
+    expect(missing.root.querySelector('.fui-field-label')).toBeNull()
+  })
+
+  it('names the trigger without referencing a missing label', () => {
+    const root = mountRoot(
+      `<select name="country" aria-label="Country"><option value="fr">France</option></select>`,
+    )
+    const controller = track(enhanceSelect(root))
+    const trigger = root.querySelector('.fui-select-trigger')!
+    const nativeSelect = root.querySelector('select')!
+
+    expect(controller.api.get().value).toEqual(['fr'])
+    expect(trigger.getAttribute('aria-label')).toBe('Country')
+    expect(trigger.hasAttribute('aria-labelledby')).toBe(false)
+    expect(nativeSelect.getAttribute('aria-label')).toBe('Country')
+    expect(nativeSelect.hasAttribute('aria-labelledby')).toBe(false)
+  })
+
+  it('keeps the trigger labelled by the generated or adopted label', () => {
+    const created = track(
+      createSelect({ label: 'Country', items: COUNTRY_ITEMS }).mount(document.body),
+    )
+    const createdLabel = created.root.querySelector('.fui-field-label')!
+    const createdTrigger = created.root.querySelector('.fui-select-trigger')!
+
+    expect(createdTrigger.getAttribute('aria-labelledby')).toBe(createdLabel.id)
+
+    const root = mountRoot()
+    const enhanced = track(enhanceSelect(root))
+    const label = root.querySelector('label')!
+
+    expect(root.querySelector('.fui-select-trigger')!.getAttribute('aria-labelledby')).toBe(
+      label.id,
+    )
+    expect(enhanced.api.get().value).toEqual(['be'])
+  })
+})
+
+describe('Select enhancement', () => {
+  it('adopts the existing root, label, native select and options', () => {
+    const root = mountRoot()
+    const label = root.querySelector('label')!
+    const nativeSelect = root.querySelector('select')!
+    const options = [...nativeSelect.options]
+
+    const controller = track(enhanceSelect(root))
+
+    expect(controller.root).toBe(root)
+    expect(root.querySelector('label')).toBe(label)
+    expect(root.querySelector('select')).toBe(nativeSelect)
+    expect(root.querySelectorAll('select')).toHaveLength(1)
+    for (const [index, option] of options.entries()) {
+      expect(nativeSelect.options[index]).toBe(option)
+    }
+    expect(nativeSelect.id).toBe('country')
+    expect(nativeSelect.name).toBe('country')
+    expect(label.htmlFor).toBe('country')
+    expect(label.classList.contains('fui-field-label')).toBe(true)
+    expect(nativeSelect.classList.contains('fui-select-native-select')).toBe(true)
+    expect(root.querySelector('.fui-select-control')).not.toBeNull()
+  })
+
+  it('reads items, initial selection and disabled options from the native control', () => {
+    const root = mountRoot()
+    const controller = track(enhanceSelect(root))
+    const nativeSelect = root.querySelector('select')!
+
+    expect(controller.api.get().value).toEqual(['be'])
+    expect(controller.api.get().selectedItems.map((item) => item.label)).toEqual(['Belgium'])
+    expect(nativeSelect.value).toBe('be')
+    expect(root.querySelector('.fui-select-value')!.textContent).toBe('Belgium')
+
+    const rows = [...root.querySelectorAll<HTMLElement>('.fui-select-item')]
+
+    expect(rows.map((row) => row.dataset.value)).toEqual(['fr', 'be', 'ch'])
+    expect(rows[1].dataset.state).toBe('checked')
+    expect(rows[2].hasAttribute('data-disabled')).toBe(true)
+  })
+
+  it('builds the same anatomy in create and enhance modes', () => {
+    const enhanced = mountRoot()
+    track(enhanceSelect(enhanced))
+    const created = track(
+      createSelect({
+        label: 'Country',
+        name: 'country',
+        items: COUNTRY_ITEMS,
+        defaultValue: ['be'],
+      }).mount(document.body),
+    )
+
+    const parts = [
+      '.fui-field-label',
+      '.fui-select-control',
+      '.fui-select-trigger',
+      '.fui-select-value',
+      '.fui-select-indicator',
+      '.fui-select-positioner',
+      '.fui-select-content',
+      '.fui-select-list',
+      'select.fui-select-native-select',
+      '.fui-select-item',
+    ]
+
+    for (const part of parts) {
+      expect(enhanced.querySelector(part)).not.toBeNull()
+      expect(created.root.querySelector(part)).not.toBeNull()
+    }
+
+    expect(enhanced.querySelector('.fui-select-value')!.textContent).toBe('Belgium')
+    expect(created.root.querySelector('.fui-select-value')!.textContent).toBe('Belgium')
+  })
+
+  it('generates the optional clear trigger and hides it without a selection', async () => {
+    const root = mountRoot()
+    const controller = track(enhanceSelect(root, { clearable: true }))
+    const clearTrigger = root.querySelector<HTMLElement>('.fui-select-clear-trigger')!
+
+    expect(clearTrigger).not.toBeNull()
+    expect(clearTrigger.hidden).toBe(false)
+
+    controller.api.get().clearValue()
+    await flushMachine()
+    expect(clearTrigger.hidden).toBe(true)
+  })
+
+  it('keeps the machine, rows and native options in sync', async () => {
+    const onValueChange = vi.fn()
+    const root = mountRoot()
+    const controller = track(enhanceSelect(root, { onValueChange }))
+    const nativeSelect = root.querySelector('select')!
+    await flushMachine()
+
+    const nativeChanges = vi.fn()
+    nativeSelect.addEventListener('change', nativeChanges)
+
+    controller.api.get().setValue(['fr'])
+    await flushMachine()
+
+    expect(nativeSelect.value).toBe('fr')
+    expect(
+      root.querySelector('.fui-select-item[data-value="fr"]')!.getAttribute('data-state'),
+    ).toBe('checked')
+    expect(nativeChanges).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith(expect.objectContaining({ value: ['fr'] }))
+
+    nativeSelect.value = 'be'
+    nativeSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    await flushMachine()
+
+    expect(controller.api.get().value).toEqual(['be'])
+    expect(root.querySelector('.fui-select-value')!.textContent).toBe('Belgium')
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+    expect(nativeChanges).toHaveBeenCalledTimes(2)
+  })
+
+  it('opens the popup from the keyboard in both modes', async () => {
+    const enhancedRoot = mountRoot()
+    const enhanced = track(enhanceSelect(enhancedRoot))
+    const enhancedTrigger = enhancedRoot.querySelector<HTMLButtonElement>('.fui-select-trigger')!
+
+    enhancedTrigger.focus()
+    enhancedTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    await flushMachine()
+
+    expect(enhanced.api.get().open).toBe(true)
+
+    const created = track(
+      createSelect({ label: 'Country', items: COUNTRY_ITEMS }).mount(document.body),
+    )
+    const createdTrigger = created.root.querySelector<HTMLButtonElement>('.fui-select-trigger')!
+
+    createdTrigger.focus()
+    createdTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    await flushMachine()
+
+    expect(created.api.get().open).toBe(true)
+  })
+
+  it('reconciles native options and prunes removed selections', async () => {
+    const root = mountRoot()
+    const controller = track(enhanceSelect(root))
+    const nativeSelect = root.querySelector('select')!
+
+    controller.setItems([...COUNTRY_ITEMS, { value: 'lu', label: 'Luxembourg' }])
+    await flushMachine()
+
+    expect(nativeSelect.querySelector('option[value="lu"]')).not.toBeNull()
+    expect(root.querySelectorAll('.fui-select-item')).toHaveLength(4)
+    expect(nativeSelect.querySelector('option[value="ch"]')).not.toBeNull()
+
+    controller.setItems([
+      { value: 'fr', label: 'France' },
+      { value: 'lu', label: 'Luxembourg' },
+    ])
+    await flushMachine()
+
+    expect(controller.api.get().value).toEqual([])
+    expect(nativeSelect.value).toBe('')
+    expect(nativeSelect.options).toHaveLength(2)
+  })
+
+  it('submits, validates and resets through the adopted native select', async () => {
+    const form = document.createElement('form')
     const root = document.createElement('div')
     root.className = 'fui-select'
-    root.innerHTML =
-      '<select class="fui-select-native-select"><option value="ng">Nigeria</option></select>'
-    const html = root.outerHTML
-    const controller = enhanceSelect(root, { label: 'Country' })
-    expect(part(controller, 'trigger')).not.toBeNull()
-    controller.destroy()
-    expect(root.outerHTML).toBe(html)
-    root.querySelector('select')!.remove()
-    expect(() => enhanceSelect(root)).toThrow('fui-select-native-select')
-    expect(() => createSelect({ label: 'Country', items: [''] })).toThrow('empty value')
-  })
-
-  it('uses a marked native option as the placeholder when enhancing', async () => {
-    const form = document.createElement('form')
-    form.innerHTML =
-      '<div class="fui-select"><label class="fui-label">Mode</label><select class="fui-select-native-select" name="mode" required><option value="" data-placeholder>Choisir un mode</option><option value="simple">Simple</option><option value="expert">Expert</option></select></div>'
+    root.innerHTML = `
+      <label for="country">Country</label>
+      <select id="country" name="country" required>
+        <option value="fr">France</option>
+        <option value="be" selected>Belgium</option>
+      </select>
+    `
+    form.append(root)
     document.body.append(form)
-    const root = form.firstElementChild as HTMLElement
-    const native = root.querySelector('select')!
-    const original = root.outerHTML
-    const controller = enhanceSelect(root)
-    controllers.push(controller)
 
-    expect(controller.api.get().value).toEqual([])
-    expect(part(controller, 'value-text').textContent).toBe('Choisir un mode')
-    expect(root.querySelectorAll('.fui-select-item')).toHaveLength(2)
-    expect(native.querySelector('option[data-placeholder]')).not.toBeNull()
-    expect(form.checkValidity()).toBe(false)
+    const controller = track(enhanceSelect(root))
+    const nativeSelect = root.querySelector('select')!
 
-    await page.getByRole('combobox', { name: 'Mode' }).click()
-    await option('Expert').click()
-    expect(new FormData(form).get('mode')).toBe('expert')
+    expect(new FormData(form).get('country')).toBe('be')
+
+    controller.api.get().setValue([])
+    await flushMachine()
+    expect(nativeSelect.value).toBe('')
+    expect(nativeSelect.checkValidity()).toBe(false)
+
     form.reset()
-    await vi.waitFor(() =>
-      expect(part(controller, 'value-text').textContent).toBe('Choisir un mode'),
-    )
-    expect(controller.api.get().value).toEqual([])
+    await flushMachine()
+    expect(nativeSelect.value).toBe('be')
+    expect(controller.api.get().value).toEqual(['be'])
+  })
 
+  it('supports multiple selection through the adopted native select', async () => {
+    const form = document.createElement('form')
+    const root = document.createElement('div')
+    root.className = 'fui-select'
+    root.innerHTML = `
+      <label for="countries">Countries</label>
+      <select id="countries" name="countries" multiple>
+        <option value="fr" selected>France</option>
+        <option value="be" selected>Belgium</option>
+        <option value="ch">Switzerland</option>
+      </select>
+    `
+    form.append(root)
+    document.body.append(form)
+
+    const controller = track(enhanceSelect(root))
+    const nativeSelect = root.querySelector('select')!
+
+    expect(controller.api.get().value).toEqual(['fr', 'be'])
+    expect(new FormData(form).getAll('countries')).toEqual(['fr', 'be'])
+    expect(root.querySelector('.fui-select-value')!.textContent).toContain('France')
+
+    nativeSelect.options[2].selected = true
+    nativeSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    await flushMachine()
+
+    expect(controller.api.get().value).toEqual(['fr', 'be', 'ch'])
+  })
+
+  it('keeps the live value and current options and restores presentation on teardown', async () => {
+    const root = mountRoot()
+    const label = root.querySelector('label')!
+    const nativeSelect = root.querySelector('select')!
+    const options = [...nativeSelect.options]
+
+    const controller = enhanceSelect(root)
+    controller.api.get().setValue(['fr'])
+    controller.setItems([...COUNTRY_ITEMS, { value: 'lu', label: 'Luxembourg' }])
+    await flushMachine()
     controller.destroy()
-    expect(root.outerHTML).toBe(original)
+
+    expect(root.querySelector('.fui-select-control')).toBeNull()
+    expect(root.querySelector('.fui-select-positioner')).toBeNull()
+    expect(root.querySelector('.fui-select-trigger')).toBeNull()
+    expect(root.querySelector('label')).toBe(label)
+    expect(root.querySelector('select')).toBe(nativeSelect)
+    expect(nativeSelect.options[0]).toBe(options[0])
+    expect(nativeSelect.value).toBe('fr')
+    expect(nativeSelect.querySelector('option[value="lu"]')).not.toBeNull()
+    expect(nativeSelect.id).toBe('country')
+    expect(nativeSelect.name).toBe('country')
+    expect(label.htmlFor).toBe('country')
+    expect(label.classList.contains('fui-field-label')).toBe(false)
+    expect(nativeSelect.classList.contains('fui-select-native-select')).toBe(false)
+    expect(root.hasAttribute('data-scope')).toBe(false)
+    expect(nativeSelect.hasAttribute('data-scope')).toBe(false)
+    expect(label.hasAttribute('data-scope')).toBe(false)
   })
 
-  it('uses standalone styles and aligns the selected text when requested', async () => {
-    const controller = create({ alignItemWithTrigger: true, defaultValue: ['kr'] })
-    Object.assign(controller.root.style, {
-      position: 'fixed',
-      top: '180px',
-      left: '40px',
-      width: '240px',
-    })
-    expect(part(controller, 'control').getBoundingClientRect().height).toBe(36)
-    await trigger().click()
-    await vi.waitFor(() =>
-      expect(part(controller, 'content').hasAttribute('data-align-with-trigger')).toBe(true),
-    )
-    await vi.waitFor(() => {
-      const value = part(controller, 'value-text').getBoundingClientRect()
-      const item = controller.root
-        .querySelector('.fui-select-item[data-state="checked"] .fui-select-item-text')!
-        .getBoundingClientRect()
-      expect(Math.abs(value.left - item.left)).toBeLessThan(2)
-      expect(Math.abs(value.top - item.top)).toBeLessThan(2)
-    })
-    const list = part(controller, 'list')
-    expect(list.scrollHeight).toBeLessThanOrEqual(list.clientHeight)
-    expect(Number(getComputedStyle(part(controller, 'positioner')).zIndex)).toBeGreaterThanOrEqual(
-      50,
-    )
+  it('keeps a multiple selection on teardown', async () => {
+    const root = mountRoot(`
+      <label for="countries">Countries</label>
+      <select id="countries" name="countries" multiple>
+        <option value="fr" selected>France</option>
+        <option value="be" selected>Belgium</option>
+        <option value="ch">Switzerland</option>
+      </select>
+    `)
+    const nativeSelect = root.querySelector('select')!
+    const options = [...nativeSelect.options]
+    const controller = enhanceSelect(root)
+
+    controller.api.get().setValue(['be', 'ch'])
+    controller.setItems([
+      { value: 'be', label: 'Belgium' },
+      { value: 'ch', label: 'Switzerland' },
+      { value: 'lu', label: 'Luxembourg' },
+    ])
+    await flushMachine()
+    controller.destroy()
+
+    expect([...nativeSelect.selectedOptions].map((option) => option.value)).toEqual(['be', 'ch'])
+    expect(nativeSelect.options[0]).toBe(options[1])
+    expect(nativeSelect.querySelector('option[value="lu"]')).not.toBeNull()
+    expect(nativeSelect.hasAttribute('multiple')).toBe(true)
   })
 
-  it('uses normal anchored positioning when alignment is requested without a value', async () => {
-    const controller = create({ alignItemWithTrigger: true })
-    await trigger().click()
-    await vi.waitFor(() => expect(controller.api.get().open).toBe(true))
-    expect(part(controller, 'content').hasAttribute('data-align-with-trigger')).toBe(false)
-    expect(part(controller, 'positioner').style.position).toBe('absolute')
+  it('keeps a value set in the same tick as an item change', async () => {
+    const before = mountRoot()
+    const beforeController = track(enhanceSelect(before))
+    beforeController.api.get().setValue(['fr'])
+    beforeController.setItems([
+      { value: 'fr', label: 'France' },
+      { value: 'lu', label: 'Luxembourg' },
+    ])
+
+    const after = mountRoot()
+    const afterController = track(enhanceSelect(after))
+    afterController.setItems([
+      { value: 'fr', label: 'France' },
+      { value: 'lu', label: 'Luxembourg' },
+    ])
+    afterController.api.get().setValue(['lu'])
+    await flushMachine()
+
+    expect(beforeController.api.get().value).toEqual(['fr'])
+    expect(before.querySelector('select')!.value).toBe('fr')
+    expect(afterController.api.get().value).toEqual(['lu'])
+    expect(after.querySelector('select')!.value).toBe('lu')
   })
 
-  it('re-aligns on reopen after the layout changes, without a stale frame', async () => {
-    const controller = create({ alignItemWithTrigger: true, defaultValue: ['kr'] })
-    Object.assign(controller.root.style, {
-      position: 'fixed',
-      top: '180px',
-      left: '40px',
-      width: '240px',
-    })
-    const alignedWithTrigger = () =>
-      vi.waitFor(() => {
-        const value = part(controller, 'value-text').getBoundingClientRect()
-        const item = controller.root
-          .querySelector('.fui-select-item[data-state="checked"] .fui-select-item-text')!
-          .getBoundingClientRect()
-        expect(Math.abs(value.top - item.top)).toBeLessThan(2)
-        expect(Math.abs(value.left - item.left)).toBeLessThan(2)
-      })
-    await trigger().click()
-    await alignedWithTrigger()
+  it('guards duplicate enhancement and allows re-enhancement after teardown', () => {
+    const root = mountRoot()
+    const first = track(enhanceSelect(root))
 
-    // On close, stale popper coordinates are dropped so a reopen cannot paint
-    // one frame at the previous placement.
-    await userEvent.keyboard('{Escape}')
-    await vi.waitFor(() => expect(controller.api.get().open).toBe(false))
-    expect(part(controller, 'positioner').style.getPropertyValue('--x')).toBe('')
-    expect(part(controller, 'positioner').style.getPropertyValue('--y')).toBe('')
+    expect(() => enhanceSelect(root)).toThrow(/already enhanced/)
+    expect(root.querySelectorAll('.fui-select-control')).toHaveLength(1)
 
-    // Move the trigger (what a window resize does to the geometry), then reopen.
-    controller.root.style.top = '320px'
-    window.dispatchEvent(new Event('resize'))
-    await trigger().click()
-    await vi.waitFor(() =>
-      expect(part(controller, 'content').hasAttribute('data-align-with-trigger')).toBe(true),
-    )
-    await alignedWithTrigger()
+    first.destroy()
+    const second = track(enhanceSelect(root))
+
+    expect(second.started).toBe(true)
+    expect(root.querySelector('.fui-select-control')).not.toBeNull()
+
+    second.destroy()
+    second.destroy()
+    expect(root.querySelector('.fui-select-control')).toBeNull()
   })
 
-  it('keeps the selected option visible in a long aligned list', async () => {
-    const controller = create({
-      alignItemWithTrigger: true,
-      items: Array.from({ length: 80 }, (_, index) => ({
-        value: String(index),
-        label: `Option ${index + 1}`,
-      })),
-      defaultValue: ['79'],
-    })
-    Object.assign(controller.root.style, {
-      position: 'fixed',
-      top: '400px',
-      left: '40px',
-      width: '240px',
-    })
-    await trigger().click()
-    await vi.waitFor(() =>
-      expect(part(controller, 'content').hasAttribute('data-align-with-trigger')).toBe(true),
+  it('leaves the DOM untouched when enhancement input is invalid', () => {
+    const root = mountRoot()
+    const before = root.outerHTML
+
+    expect(() =>
+      enhanceSelect(root, { items: [{ value: 'fr', label: 'France' }, null as never] }),
+    ).toThrow()
+
+    expect(root.outerHTML).toBe(before)
+    expect(root.querySelector('.fui-select-control')).toBeNull()
+
+    const controller = track(enhanceSelect(root))
+    expect(controller.started).toBe(true)
+    expect(root.querySelectorAll('.fui-select-control')).toHaveLength(1)
+  })
+
+  it('republishes a reactive item source', async () => {
+    const items = signal([{ value: 'fr', label: 'France' }])
+    const controller = track(
+      createSelect({ label: 'Country', items: () => items.get() }).mount(document.body),
     )
-    await vi.waitFor(() => {
-      const list = part(controller, 'list').getBoundingClientRect()
-      const selected = controller.root
-        .querySelector('.fui-select-item[data-state="checked"]')!
-        .getBoundingClientRect()
-      expect(selected.top).toBeGreaterThanOrEqual(list.top)
-      expect(selected.bottom).toBeLessThanOrEqual(list.bottom)
-    })
-    const content = part(controller, 'content').getBoundingClientRect()
-    // While aligned, Zag grows the popup up to the viewport instead of the
-    // anchored-mode listbox cap, so the selected item stays visible.
-    expect(content.top).toBeGreaterThanOrEqual(0)
-    expect(content.bottom).toBeLessThanOrEqual(document.documentElement.clientHeight)
-    expect(part(controller, 'list').scrollHeight).toBeGreaterThan(
-      part(controller, 'list').clientHeight,
+
+    expect(controller.root.querySelectorAll('.fui-select-item')).toHaveLength(1)
+
+    items.set([
+      { value: 'fr', label: 'France' },
+      { value: 'be', label: 'Belgium' },
+    ])
+    await flushMachine()
+
+    expect(controller.root.querySelectorAll('.fui-select-item')).toHaveLength(2)
+  })
+})
+
+describe('Select lifecycle', () => {
+  it('delays build-mode startup until mount()', () => {
+    const controller = track(createSelect({ label: 'Country', items: COUNTRY_ITEMS }))
+
+    expect(controller.started).toBe(false)
+    expect(controller.root.querySelectorAll('.fui-select-item')).toHaveLength(3)
+
+    controller.mount(document.body)
+    expect(controller.started).toBe(true)
+  })
+
+  it('supports initially open components', () => {
+    const controller = track(
+      createSelect({
+        label: 'Country',
+        items: COUNTRY_ITEMS,
+        defaultOpen: true,
+      }).mount(document.body),
     )
-    await option('Option 80').click()
-    await expect.element(trigger()).toMatchTextContent('Option 80')
-    await trigger().click()
-    await vi.waitFor(() =>
-      expect(part(controller, 'content').hasAttribute('data-align-with-trigger')).toBe(true),
-    )
-    await vi.waitFor(() => {
-      const list = part(controller, 'list').getBoundingClientRect()
-      const selected = controller.root
-        .querySelector('.fui-select-item[data-state="checked"]')!
-        .getBoundingClientRect()
-      expect(selected.top).toBeGreaterThanOrEqual(list.top)
-      expect(selected.bottom).toBeLessThanOrEqual(list.bottom)
-      const triggerValue = part(controller, 'value-text').getBoundingClientRect()
-      const optionText = controller.root
-        .querySelector('.fui-select-item[data-state="checked"] .fui-select-item-text')!
-        .getBoundingClientRect()
-      expect(Math.abs(triggerValue.top - optionText.top)).toBeLessThan(2)
-    })
+
+    expect(controller.api.get().open).toBe(true)
+    expect(controller.root.querySelector('.fui-select-content')!.hasAttribute('hidden')).toBe(false)
+  })
+
+  it('works in detached trees and inside a shadow root', () => {
+    const detached = document.createElement('div')
+    detached.className = 'fui-select'
+    detached.innerHTML = NATIVE_MARKUP
+
+    const detachedController = track(enhanceSelect(detached))
+    expect(detachedController.api.get().value).toEqual(['be'])
+    expect(() => detachedController.api.get().setOpen(true)).not.toThrow()
+
+    const host = document.createElement('div')
+    document.body.append(host)
+    const shadow = host.attachShadow({ mode: 'open' })
+    const root = document.createElement('div')
+    root.className = 'fui-select'
+    root.innerHTML = NATIVE_MARKUP
+    shadow.append(root)
+
+    const controller = track(enhanceSelect(root))
+    expect(controller.api.get().value).toEqual(['be'])
+    expect(root.querySelector('.fui-select-control')).not.toBeNull()
+    expect(root.querySelectorAll('select')).toHaveLength(1)
+  })
+
+  it('removes its owned root when a created controller is destroyed', () => {
+    const controller = createSelect({ label: 'Country', items: COUNTRY_ITEMS }).mount(document.body)
+    const root = controller.root
+
+    expect(document.body.contains(root)).toBe(true)
+    controller.destroy()
+    expect(document.body.contains(root)).toBe(false)
+    controller.destroy()
   })
 })

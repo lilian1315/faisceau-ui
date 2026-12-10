@@ -11,12 +11,22 @@ Le monorepo contient deux bibliothèques publiées sous un nom non scopé sur np
 
 - `faisceau-zag` : pont générique entre une machine
   Zag, les valeurs réactives Faisceau et des éléments DOM. Il gère le cycle de vie, les mises à
-  jour et l'application réactive des props Zag.
+  jour et l'application réactive des props Zag. Son sous-chemin `faisceau-zag/anatomy` fournit le
+  runtime JSX et l'assembleur d'anatomies décrites de façon inerte.
 - `faisceau-ui` sur npm : composants, markup et styles. Il
   utilise le pont précédent et une machine Zag dédiée pour chaque composant lorsqu'elle existe.
+  Select est le premier composant dont l'anatomie est décrite en TSX une seule fois pour `create*`
+  et `enhance*` ; les autres conservent pour l'instant leur construction impérative.
 
-Le package privé `published-smoke` importe les sorties construites par leurs points d'entrée publics,
-vérifie leurs types et exécute une interaction réelle dans Chrome.
+Le package privé `storybook` documente les variantes construites et enhancées.
+
+L'anatomie de Select vit dans `src/select/anatomy.tsx` avec
+`/** @jsxImportSource faisceau-zag/anatomy */`. Ce runtime transforme le TSX en description
+inspectable : classes, métadonnées d'adoption, getters `bind` typés, texte réactif `text`/`hidden`,
+contenu initial `buildText`, lignes répétées `rows`, hooks `setup` différés et références `ref`.
+Aucun callback n'est exécuté pendant la description, et aucune métadonnée ne devient un attribut
+DOM. L'assembleur choisit l'élément final de chaque partie, monte les enfants autour des parties
+adoptées, installe les bindings puis démarre la machine.
 
 ## Installation
 
@@ -41,13 +51,14 @@ Chaque composant est également disponible depuis son sous-chemin, par exemple
 `faisceau-ui/select`, `faisceau-ui/collapsible`, `faisceau-ui/dialog` ou
 `faisceau-ui/toast`.
 
-Pour utiliser directement le pont de bas niveau :
+Pour utiliser directement le pont de bas niveau (y compris son runtime d'anatomie) :
 
 ```bash
 pnpm add faisceau-zag @zag-js/vanilla faisceau
 ```
 
 Le pont suit l'adapter Vanilla officiel et déclare ses runtimes en peer dependencies. Cette
+Le pont suit l'adapter Vanilla officiel. Cette
 version utilise Zag `2.0.0-next.4` et Faisceau 0.4.2. Le projet cible uniquement les navigateurs
 modernes ; le rendu serveur ne fait pas partie de son contrat.
 
@@ -65,11 +76,7 @@ const select = createSelect({
   name: 'display-mode',
   items: [
     { value: 'simple', label: 'Simple' },
-    {
-      value: 'expert',
-      label: 'Expert',
-      description: 'Affiche tous les réglages',
-    },
+    { value: 'expert', label: 'Expert' },
     { value: 'legacy', label: 'Historique', disabled: true },
   ],
 })
@@ -77,18 +84,14 @@ const select = createSelect({
 select.mount(document.querySelector('#app')!)
 ```
 
-Une chaîne peut servir de raccourci d'item ; sa valeur et son libellé seront identiques.
-
-Les options suivent Zag `2.0.0-next.4` : `multiple`, `defaultValue`, `value`, `onValueChange`,
-`disabled`, `readOnly`, `required`, `deselectable`, `loopFocus` et `alignItemWithTrigger`.
-Avec `alignItemWithTrigger: true`, l'option sélectionnée est alignée après le calcul de la hauteur
-plafonnée du popup, y compris dans une longue liste. Sans sélection, en mode multiple ou lorsque
-l'alignement exact ne tient pas dans la zone visible, Select conserve le positionnement standard
-de Zag et Floating UI. La valeur vide est réservée au placeholder. Les options peuvent être
-remplacées avec `setItems()`.
+Chaque item est un objet `{ value, label, disabled? }`. `items` accepte aussi un getter suivi
+par Faisceau : ses changements republient la liste comme `setItems()`. `label` est facultatif et
+accepte `null` : un texte vide ou blanc ne génère aucun label, tandis qu'un label issu du markup
+enhancé est toujours adopté. Les options suivent Zag
+`2.0.0-next.4` : `multiple`, `defaultValue`, `value`, `onValueChange`, `disabled`, `readOnly`,
+`required`, `invalid`, `deselectable`, `loopFocus`, `closeOnSelect` et `positioning`.
 
 Références : [machine v2](https://github.com/chakra-ui/zag/tree/v2/packages/machines/select/src),
-[tests e2e d'alignement](https://github.com/chakra-ui/zag/blob/v2/e2e/select-align-with-trigger.e2e.ts) et
 [démo du site](https://github.com/chakra-ui/zag/blob/v2/website/demos/select.tsx).
 
 ## Créer une Combobox
@@ -178,9 +181,10 @@ avec un `id` explicite, `value` reste la valeur soumise.
 
 ### Sélection des valeurs identiques
 
-Select et Combobox proposent `selectSameValue`, **activé par défaut**. Sélectionner une option
-sélectionne aussi les options activées ayant la même valeur soumise, même si leurs `data-id`
-diffèrent. Retirer une option en mode multiple, ou appeler `api.clearValue(id)`, retire tout
+Combobox propose `selectSameValue`, **activé par défaut**. Sélectionner une option sélectionne
+aussi les options activées ayant la même valeur soumise, même si leurs `data-id` diffèrent.
+Select n'applique pas cette règle : chaque `value` est unique dans sa liste, et les doublons
+sont ignorés avec un avertissement console. Retirer une option en mode multiple, ou appeler `api.clearValue(id)`, retire tout
 son groupe. Les éléments désactivés ne sont pas ajoutés automatiquement.
 
 ```ts
@@ -213,13 +217,15 @@ sélectionnés ; retirer une pastille fusionnée retire les identifiants qu'elle
 Le rendu conserve les lignes et options natives encore présentes par leur valeur, actualise
 les libellés et groupes, et retire les sélections absentes de la nouvelle collection.
 Le filtrage de Combobox dérive une collection de résultats sans retirer les options du
-`<select>` natif ni les sélections. `destroy()` restaure les options et groupes d'origine
-en mode enhancement, en conservant la valeur courante lorsqu'elle existe dans ce markup.
+`<select>` natif ni les sélections. En mode enhancement, `destroy()` de Combobox restaure les
+options et groupes d'origine en conservant la valeur courante lorsqu'elle existe dans ce markup ;
+Select conserve au contraire les options courantes et ne restaure que les attributs qu'il a
+modifiés.
 La propriété `collection` et la méthode `setCollection()` sont remplacées par cette API unique.
 
 ## Groupes
 
-Les options de Select et Combobox acceptent `group: 'Europe'` : les options consécutives du
+Les options de Combobox acceptent `group: 'Europe'` : les options consécutives du
 même groupe partagent un libellé accessible et un `<optgroup>` natif. Les options sans `group`
 restent indépendantes, dans l'ordre fourni. Par exemple :
 
@@ -231,7 +237,7 @@ items: [
 ]
 ```
 
-`enhanceSelect` et `enhanceCombobox` reprennent les libellés des `<optgroup>` existants et
+`enhanceCombobox` reprend les libellés des `<optgroup>` existants et
 respectent leur état `disabled`. Combobox rend les groupes avec des résultats pendant le filtrage ;
 `setItems()` permet aussi de modifier les groupes en conservant les options retenues.
 Les classes d'anatomie sont `fui-select-item-group`, `fui-select-item-group-label`,
@@ -274,9 +280,9 @@ En mode enhance, l'attribut HTML natif suffit : `<select multiple>`. Les options
 
 ## Formulaires HTML natifs
 
-Select et Combobox gardent un véritable `<select>` dans le document. Le contrôle natif porte le `name`, participe à `FormData`, applique `required` et `disabled`, et retrouve sa valeur initiale lors de `form.reset()`. Pour une Combobox, la valeur soumise est bien la valeur de l'option, pas son libellé visible.
+Select et Combobox gardent un véritable `<select>` dans le document : visible et adopté pour la Combobox, caché pour le Select. Le contrôle natif porte le `name`, participe à `FormData`, applique `required` et `disabled`, et retrouve sa valeur initiale lors de `form.reset()`. Pour une Combobox, la valeur soumise est bien la valeur de l'option, pas son libellé visible.
 
-Une sélection effectuée depuis l'interface visuelle émet les événements natifs bouillonnants `input`, puis `change`, sur ce `<select>`. Les listeners déjà attachés à un markup amélioré continuent donc de fonctionner. Si la validation native échoue, le focus est transféré vers le trigger du Select ou le champ de la Combobox.
+Une sélection effectuée depuis l'interface visuelle de la Combobox émet les événements natifs bouillonnants `input`, puis `change`, sur ce `<select>`. Les listeners déjà attachés à un markup amélioré continuent donc de fonctionner. Si la validation native échoue, le focus est transféré vers le trigger du Select ou le champ de la Combobox.
 
 ```ts
 const form = document.querySelector<HTMLFormElement>('#profile')!
@@ -300,20 +306,21 @@ form.addEventListener('submit', (event) => {
 ## Améliorer un markup existant
 
 Les fonctions `enhanceSelect`, `enhanceCombobox` et `enhanceCheckbox` adoptent un markup
-existant minimal. Les classes `fui-*` constituent le contrat d'anatomie et doivent être présentes
-avant l'appel. Le contrôle natif reste dans le document et conserve la soumission, la validation et
-le reset du formulaire.
+existant minimal. Les classes `fui-*` restent le contrat d'anatomie : elles doivent être présentes
+avant l'appel pour Combobox et Checkbox, et Select ajoute les siennes aux éléments natifs qu'il
+adopte puis les restaure à la destruction. Le contrôle natif reste dans le document et conserve la
+soumission, la validation et le reset du formulaire.
 
 ### Select existant
 
 ```html
 <form id="settings">
   <div class="fui-select" id="mode-select">
-    <label class="fui-label">Mode d'affichage</label>
-    <select class="fui-select-native-select" name="display-mode" required>
-      <option value="" data-placeholder>Choisir un mode</option>
-      <option value="simple" selected>Simple</option>
-      <option value="expert">Expert</option>
+    <label for="display-mode">Mode d'affichage</label>
+    <select id="display-mode" name="display-mode">
+      <option value="simple">Simple</option>
+      <option value="expert" selected>Expert</option>
+      <option value="legacy" disabled>Historique</option>
     </select>
   </div>
 </form>
@@ -322,16 +329,32 @@ le reset du formulaire.
 ```ts
 import { enhanceSelect } from 'faisceau-ui'
 
-const select = enhanceSelect(document.querySelector<HTMLDivElement>('#mode-select')!)
+const select = enhanceSelect(document.querySelector<HTMLDivElement>('#mode-select')!, {
+  required: true,
+})
 ```
 
-Seuls le conteneur `fui-select` et le `<select class="fui-select-native-select">` sont
-requis. Le label `fui-label` et la description `fui-select-description` sont optionnels ;
-ils peuvent aussi être fournis dans les options. Le contrôle visible et le popup sont générés à
-partir des options natives. La destruction retire les éléments générés, restaure le markup initial
-et conserve la sélection native courante. Une option `data-placeholder` fournit le texte du
-placeholder et ne figure pas dans la liste des choix ; l'option `placeholder` passée à
-`enhanceSelect` peut remplacer ce texte.
+Le markup requis est strict : un conteneur `.fui-select` et un `<select>` natif en enfant direct,
+avec un `<label>` direct facultatif. La structure est validée avant toute mutation ; plusieurs
+labels, plusieurs contrôles natifs, un `<select>` imbriqué, un label qui référence un autre
+contrôle ou un label en double sont refusés. Les items, la sélection initiale et les options
+désactivées sont lus dans les options natives — les lignes `<li>` d'un ancien markup ne servent
+jamais d'entrée. La structure d'options prise en charge est une liste plate ; les options
+existantes ne sont réécrites qu'au démarrage si `items` est fourni explicitement, ou lorsque la
+collection change via `setItems()`.
+
+`enhanceSelect` ajoute les classes `.fui-field-label` et `.fui-select-native-select` et reprend
+l'`id`/`name`/`required`/`disabled`/`multiple` du contrôle adopté, ce qui garde `FormData`, la
+validation native et `form.reset()` opérationnels. Un label existant est toujours adopté et
+conserve son contenu ; aucun label vide n'est généré. Sans label, le trigger conserve un nom
+accessible explicite ou celui du contrôle natif (`aria-label`/`aria-labelledby`), et aucun renvoi
+vers un label absent n'est créé.
+
+L'identité du conteneur, du label, du `<select>` et des options survivantes est préservée : seule
+l'interface visuelle (valeur, indicateur, bouton d'effacement optionnel, positioner, contenu,
+popup, lignes d'items) est générée. À la destruction, la valeur courante et les options courantes
+— y compris celles ajoutées par `setItems()` — restent en place ; les attributs et classes ajoutés
+par l'amélioration sont restaurés.
 
 ### Combobox existante
 
@@ -510,7 +533,7 @@ vp check
 vp run -r test
 vp run -r build
 
-# Exécuter toute la validation, y compris les imports publics construits dans Chrome
+# Exécuter toute la validation
 vp run ready
 
 # Lancer le site de démonstration

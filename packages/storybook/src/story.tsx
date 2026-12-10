@@ -1,5 +1,3 @@
-import { build } from '@lilian1315/create-element/faisceau/virtual/dom'
-
 interface StoryShellOptions {
   description: string
   eyebrow: string
@@ -13,17 +11,22 @@ export interface StoryShell {
   setSource(source: string): void
 }
 
+/**
+ * Story chrome: header, canvas, live output and a collapsed source viewer.
+ * JSX here is evaluated immediately by the create-element faisceau runtime,
+ * so the whole shell is plain DOM by the time the story renders.
+ */
 export function createStoryShell(options: StoryShellOptions): StoryShell {
-  const canvas = build<'section'>(
-    <section aria-label="Aperçu du composant" class="fui-story__canvas" />,
-  )
-  const output = build<'output'>(
+  const canvas = (
+    <section aria-label="Aperçu du composant" class="fui-story__canvas" />
+  ) as HTMLElement
+  const output = (
     <output aria-live="polite" class="fui-story__output">
       Interagissez avec le composant pour observer sa valeur.
-    </output>,
-  )
-  const source = build<'code'>(<code />)
-  const root = build<'article'>(
+    </output>
+  ) as HTMLOutputElement
+  const source = (<code />) as HTMLElement
+  const root = (
     <article class="fui-story" lang="fr">
       <header class="fui-story__header">
         <span class="fui-story__eyebrow">{options.eyebrow}</span>
@@ -38,8 +41,8 @@ export function createStoryShell(options: StoryShellOptions): StoryShell {
           <pre>{source}</pre>
         </details>
       </aside>
-    </article>,
-  )
+    </article>
+  ) as HTMLElement
 
   return {
     canvas,
@@ -51,6 +54,7 @@ export function createStoryShell(options: StoryShellOptions): StoryShell {
   }
 }
 
+/** Destroy a controller when its story root leaves the document. */
 export function trackController(root: HTMLElement, controller: { destroy(): void }): void {
   queueMicrotask(() => {
     if (!root.isConnected) {

@@ -1,7 +1,6 @@
 import { createDialog, enhanceDialog } from 'faisceau-ui'
 import type { Meta, StoryObj } from '@storybook/html-vite'
 
-import { build } from '@lilian1315/create-element/faisceau/virtual/dom'
 import { createStoryShell, trackController } from './story.tsx'
 
 const meta = { title: 'Dialog/Anatomie' } satisfies Meta
@@ -16,12 +15,12 @@ export const create: Story = {
       description:
         'Backdrop, positioner, contenu titré et bouton de fermeture sont reliés à Zag Dialog. Les triggers restent externes et sont désignés par triggerSelector. Le corps de la boîte défile indépendamment du header, avec des ombres de bordure apparaissant quand le contenu dépasse les bords.',
     })
-    const trigger = build<'button'>(
+    const trigger = (
       <button class="fui-story__button" id="story-dialog-trigger" type="button">
         Modifier le profil
-      </button>,
-    )
-    const host = build<'div'>(<div />)
+      </button>
+    ) as HTMLButtonElement
+    const host = (<div />) as HTMLDivElement
     story.canvas.append(trigger, host)
     const controller = createDialog({
       triggerSelector: '#story-dialog-trigger',
@@ -50,12 +49,12 @@ export const enhance: Story = {
       description:
         'Le script conserve le contenu, puis génère les éléments structurels manquants. Un bouton externe ouvre le dialogue via triggerSelector.',
     })
-    const trigger = build<'button'>(
+    const trigger = (
       <button class="fui-story__button" id="story-dialog-enhance-trigger" type="button">
         Supprimer
-      </button>,
-    )
-    const root = build<'div'>(
+      </button>
+    ) as HTMLButtonElement
+    const root = (
       <div class="fui-dialog">
         <section class="fui-dialog-content">
           <h2 class="fui-dialog-title">Supprimer le document ?</h2>
@@ -72,8 +71,8 @@ export const enhance: Story = {
           <p>Ligne 10 — texte suffisant pour permettre le défilement du corps.</p>
           <footer class="fui-dialog-footer">Annuler · Supprimer le document</footer>
         </section>
-      </div>,
-    )
+      </div>
+    ) as HTMLDivElement
     story.canvas.append(trigger, root)
     trackController(
       story.root,

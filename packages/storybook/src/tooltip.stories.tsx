@@ -1,6 +1,5 @@
 import { createTooltip, enhanceTooltip } from 'faisceau-ui'
 import type { Meta, StoryObj } from '@storybook/html-vite'
-import { build } from '@lilian1315/create-element/faisceau/virtual/dom'
 
 import { createStoryShell, trackController } from './story.tsx'
 
@@ -64,7 +63,7 @@ export const create: Story = {
       eyebrow: 'createTooltip',
       title: 'Construction programmatique',
     })
-    const host = build<'div'>(<div />)
+    const host = (<div />) as HTMLDivElement
     story.canvas.append(host)
     const { placement, ...options } = args
     const controller = createTooltip({
@@ -93,11 +92,11 @@ export const enhance: Story = {
       eyebrow: 'enhanceTooltip',
       title: 'Progressive enhancement',
     })
-    const trigger = build<'button'>(
+    const trigger = (
       <button class="fui-story__button" title={args.content} type="button">
         {args.trigger}
-      </button>,
-    )
+      </button>
+    ) as HTMLButtonElement
     story.canvas.append(trigger)
     const controller = enhanceTooltip(trigger, {
       closeDelay: args.closeDelay,

@@ -1,6 +1,5 @@
 import { createToaster, enhanceToaster } from 'faisceau-ui'
 import type { Meta, StoryObj } from '@storybook/html-vite'
-import { build } from '@lilian1315/create-element/faisceau/virtual/dom'
 
 import { createStoryShell, trackController } from './story.tsx'
 
@@ -17,8 +16,8 @@ export const create: Story = {
       description:
         'Chaque notification est une machine enfant du groupe Zag et peut avoir un type, une durée et une action.',
     })
-    const host = build<'div'>(<div />)
-    const controls = build<'div'>(
+    const host = (<div />) as HTMLDivElement
+    const controls = (
       <div class="fui-story__row">
         <button class="fui-story__button" type="button">
           Succès
@@ -26,8 +25,8 @@ export const create: Story = {
         <button class="fui-story__button" type="button">
           Erreur
         </button>
-      </div>,
-    )
+      </div>
+    ) as HTMLDivElement
     story.canvas.append(controls, host)
     const toaster = createToaster({ placement: 'bottom-end' }).mount(host)
     trackController(story.root, toaster)
@@ -63,12 +62,12 @@ export const enhance: Story = {
       description:
         'Une région vide existante reçoit les props accessibles et les notifications créées ensuite.',
     })
-    const button = build<'button'>(
+    const button = (
       <button class="fui-story__button" type="button">
         Notifier
-      </button>,
-    )
-    const region = build<'div'>(<div id="notifications" />)
+      </button>
+    ) as HTMLButtonElement
+    const region = (<div id="notifications" />) as HTMLDivElement
     story.canvas.append(button, region)
     const toaster = enhanceToaster(region, { placement: 'top-end' })
     trackController(story.root, toaster)

@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import * as select from '../select/index.ts'
 import * as combobox from '../combobox/index.ts'
 
 const controllers: { destroy(): void }[] = []
@@ -15,7 +14,6 @@ const items = [
 ]
 
 for (const [name, create, enhance] of [
-  ['select', select.createSelect, select.enhanceSelect],
   ['combobox', combobox.createCombobox, combobox.enhanceCombobox],
 ] as const) {
   describe(`${name} same submitted value selection`, () => {

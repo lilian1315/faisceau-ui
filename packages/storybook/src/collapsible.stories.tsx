@@ -1,5 +1,3 @@
-import { build } from '@lilian1315/create-element/faisceau/virtual/dom'
-import { createElement as h } from '@lilian1315/create-element/faisceau'
 import type { Meta, StoryObj } from '@storybook/html-vite'
 import { createCollapsible, enhanceCollapsible, type CollapsibleOptions } from 'faisceau-ui'
 
@@ -35,7 +33,7 @@ export const create: Story = {
       eyebrow: 'createCollapsible',
       title: 'Détails à la demande',
     })
-    const host = h('div')
+    const host = (<div />) as HTMLElement
     story.canvas.append(host)
     const controller = createCollapsible({
       ...args,
@@ -64,7 +62,7 @@ export const enhance: Story = {
       eyebrow: 'enhanceCollapsible',
       title: 'Progressive enhancement',
     })
-    const root = build<'section'>(
+    const root = (
       <section class="fui-collapsible">
         <button class="fui-collapsible-trigger" type="button">
           <span class="fui-collapsible-trigger-text">Informations techniques</span>
@@ -75,8 +73,8 @@ export const enhance: Story = {
         <div class="fui-collapsible-content">
           Cette section provient directement du document HTML.
         </div>
-      </section>,
-    )
+      </section>
+    ) as HTMLElement
     const source = root.outerHTML
     story.canvas.append(root)
     const controller = enhanceCollapsible(root, args)
