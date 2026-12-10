@@ -20,6 +20,7 @@ import type {
 interface Parts {
   root: HTMLElement
   label: HTMLElement | null
+  control: HTMLElement
   trigger: HTMLButtonElement
   value: HTMLElement
   indicator: HTMLElement | null
@@ -38,11 +39,11 @@ function buildRoot(props: SelectProps): HTMLElement {
       <div class="fui-select-control">
         <button type="button" class="fui-select-trigger">
           <span class="fui-select-value" />
-          <span class="fui-select-indicator" />
         </button>
         {props.clearable === true ? (
           <button type="button" class="fui-select-clear-trigger" />
         ) : null}
+        <span class="fui-select-indicator" />
       </div>
       <div class="fui-select-positioner">
         <div class="fui-select-content">
@@ -64,6 +65,7 @@ function resolveParts(root: HTMLElement): Parts {
   return {
     root,
     label: root.querySelector<HTMLElement>('.fui-field-label'),
+    control: part('control'),
     trigger: part<HTMLButtonElement>('trigger'),
     value: part('value'),
     indicator: root.querySelector<HTMLElement>('.fui-select-indicator'),
@@ -113,10 +115,39 @@ export function enhanceSelect(root: HTMLElement, props: EnhanceSelectProps = {})
     trigger.prepend(value)
     generated.push(value)
   }
-  let indicator = trigger.querySelector<HTMLElement>('.fui-select-indicator')
+
+  let control = trigger.closest<HTMLElement>('.fui-select-control')
+  if (!control) {
+    const parent = trigger.parentNode!
+    const next = trigger.nextSibling
+    control = (<div class="fui-select-control" />) as HTMLElement
+    parent.replaceChild(control, trigger)
+    control.append(trigger)
+    generated.push(control)
+    restore.push(() => parent.insertBefore(trigger, next))
+  }
+
+  let clear = root.querySelector<HTMLButtonElement>('.fui-select-clear-trigger')
+  if (clear) {
+    const provided = clear
+    restore.push(captureAttributes(provided))
+    if (provided.parentNode !== control) {
+      const parent = provided.parentNode!
+      const next = provided.nextSibling
+      control.append(provided)
+      restore.push(() => parent.insertBefore(provided, next))
+    }
+  }
+  if (props.clearable === true && !clear) {
+    clear = (<button type="button" class="fui-select-clear-trigger" />) as HTMLButtonElement
+    trigger.after(clear)
+    generated.push(clear)
+  }
+
+  let indicator = root.querySelector<HTMLElement>('.fui-select-indicator')
   if (!indicator) {
     indicator = (<span class="fui-select-indicator" />) as HTMLElement
-    trigger.append(indicator)
+    control.append(indicator)
     generated.push(indicator)
   }
 
@@ -143,24 +174,6 @@ export function enhanceSelect(root: HTMLElement, props: EnhanceSelectProps = {})
     generated.push(positioner)
   }
 
-  if (!trigger.closest('.fui-select-control')) {
-    const parent = trigger.parentNode!
-    const next = trigger.nextSibling
-    const control = (<div class="fui-select-control" />) as HTMLElement
-    parent.replaceChild(control, trigger)
-    control.append(trigger)
-    generated.push(control)
-    restore.push(() => parent.insertBefore(trigger, next))
-  }
-
-  let clear = root.querySelector<HTMLButtonElement>('.fui-select-clear-trigger')
-  if (clear) restore.push(captureAttributes(clear))
-  if (props.clearable === true && !clear) {
-    clear = (<button type="button" class="fui-select-clear-trigger" />) as HTMLButtonElement
-    trigger.after(clear)
-    generated.push(clear)
-  }
-
   const nativeSelect = (<select class="fui-select-native-select" />) as HTMLSelectElement
   root.append(nativeSelect)
   generated.push(nativeSelect)
@@ -168,6 +181,7 @@ export function enhanceSelect(root: HTMLElement, props: EnhanceSelectProps = {})
   const parts: Parts = {
     root,
     label,
+    control,
     trigger,
     value,
     indicator,
@@ -224,8 +238,19 @@ function setup(
   props: SelectProps | EnhanceSelectProps,
   teardown: () => void,
 ): SelectController {
-  const { root, label, trigger, value, indicator, clear, positioner, content, list, nativeSelect } =
-    parts
+  const {
+    root,
+    label,
+    control,
+    trigger,
+    value,
+    indicator,
+    clear,
+    positioner,
+    content,
+    list,
+    nativeSelect,
+  } = parts
   const {
     label: labelText,
     clearable: _clearable,
@@ -315,6 +340,7 @@ function setup(
   })
 
   zag.bind(root, (api) => api.getRootProps())
+  zag.bind(control, (api) => api.getControlProps())
   if (label) zag.bind(label, (api) => api.getLabelProps())
   zag.bind(trigger, (api) => {
     const triggerProps = api.getTriggerProps()

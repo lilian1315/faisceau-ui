@@ -16,22 +16,14 @@
   min-inline-size: 0;
 }
 
-.fui-select-control:has(.fui-select-clear-trigger:not([hidden])) .fui-select-trigger {
-  padding-inline-end: 48px;
-}
-
-.fui-select-trigger {
-  position: relative;
+.fui-select-control {
   display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--fui-space-2);
-  flex: 1;
+  gap: var(--fui-space-1);
+  inline-size: 100%;
   min-inline-size: 0;
   block-size: var(--fui-control-height);
   padding-inline: var(--fui-space-3);
-  padding-inline-end: 24px;
-  font: inherit;
   font-size: var(--fui-font-size-control);
   color: var(--fui-color-foreground);
   background: var(--fui-color-surface);
@@ -42,11 +34,10 @@
     border-color var(--fui-duration-fast) var(--fui-easing-standard),
     background-color var(--fui-duration-fast) var(--fui-easing-standard);
 
-  &:hover:not([disabled], [data-disabled]) {
+  &:hover:not([data-disabled]) {
     border-color: var(--fui-color-ring);
   }
 
-  &:focus-visible,
   &[data-focus] {
     outline: var(--fui-focus-ring-width) solid var(--fui-color-ring);
     outline-offset: calc(var(--fui-focus-ring-width) / 2 - 1px);
@@ -61,31 +52,51 @@
   &[data-invalid] {
     border-color: var(--fui-color-destructive);
 
-    &:focus-visible,
     &[data-focus] {
       outline-color: var(--fui-color-destructive);
     }
   }
 }
 
-.fui-select-value {
-  overflow: hidden;
+.fui-select-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--fui-space-2);
+  flex: 1;
   min-inline-size: 0;
+  block-size: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.fui-select-value {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
 
   &[data-placeholder-shown] {
     color: var(--fui-color-muted-foreground);
   }
+
+  .fui-select-control[data-disabled] & {
+    color: inherit;
+  }
 }
 
 .fui-select-indicator {
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-end: 12px;
-  translate: 0 -50%;
-  display: block;
   flex: none;
+  display: block;
   inline-size: 8px;
   block-size: 8px;
   border-right: 2px solid currentColor;
@@ -93,16 +104,12 @@
   transform: rotate(45deg) translateY(-2px);
   transition: transform var(--fui-duration-fast) var(--fui-easing-standard);
 
-  .fui-select-trigger[aria-expanded='true'] & {
+  .fui-select-control[data-state='open'] & {
     transform: rotate(225deg) translateY(-2px);
   }
 }
 
 .fui-select-clear-trigger {
-  position: absolute;
-  inset-block-start: 50%;
-  translate: 0 -50%;
-  inset-inline-end: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
